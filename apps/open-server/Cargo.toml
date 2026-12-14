@@ -22,6 +22,8 @@ open-auth.workspace = true
 open-config.workspace = true
 open-core.workspace = true
 open-identity.workspace = true
+open-oauth.workspace = true
+open-provider.workspace = true
 open-security.workspace = true
 open-storage.workspace = true
 rpassword.workspace = true
@@ -37,4 +39,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true
+open-mock-providers.workspace = true
 tempfile.workspace = true
+url.workspace = true

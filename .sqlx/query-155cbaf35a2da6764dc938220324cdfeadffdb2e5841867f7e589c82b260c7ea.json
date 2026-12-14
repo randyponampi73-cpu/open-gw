@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                UPDATE provider_connections\n                SET key_id = ?2,\n                    encrypted_secret = ?3,\n                    encrypted_refresh_token = ?4,\n                    updated_at = ?5\n                WHERE id = ?1\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "155cbaf35a2da6764dc938220324cdfeadffdb2e5841867f7e589c82b260c7ea"
+}

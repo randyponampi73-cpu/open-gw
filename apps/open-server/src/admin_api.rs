@@ -496,7 +496,7 @@ async fn api_key_whoami_handler(
     }
 }
 
-async fn require_session(
+pub(crate) async fn require_session(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<SessionPrincipal, AuthError> {
@@ -504,7 +504,7 @@ async fn require_session(
     AuthService::authenticate_session(&state.db, token).await
 }
 
-async fn require_session_and_csrf(
+pub(crate) async fn require_session_and_csrf(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<SessionPrincipal, AuthError> {
@@ -530,7 +530,7 @@ fn extract_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     None
 }
 
-fn auth_error_response(err: AuthError, request_id: &RequestId) -> Response {
+pub(crate) fn auth_error_response(err: AuthError, request_id: &RequestId) -> Response {
     let (status, public) = match err {
         AuthError::InvalidCredentials => (
             StatusCode::UNAUTHORIZED,

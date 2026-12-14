@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO oauth_states (\n                id, workspace_id, user_id, provider_id, state_hash, redirect_uri,\n                scopes_json, key_id, encrypted_pkce_verifier, expires_at, consumed_at, created_at\n            )\n            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, NULL, ?11)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "228ec68bf402d688e75e88127ba3c9ff37bc32462d424a114a380fb30a82ab5d"
+}

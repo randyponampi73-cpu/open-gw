@@ -566,10 +566,14 @@ pub fn role_grants_permission(
         Permission::ManageWorkspace
         | Permission::ManageProjects
         | Permission::ReadApiKeys
-        | Permission::ManageApiKeys => {
+        | Permission::ManageApiKeys
+        | Permission::ManageProviders => {
             matches!(workspace_role, WorkspaceRole::Owner | WorkspaceRole::Admin)
         }
-        Permission::ReadProjects | Permission::UseGateway => true,
+        Permission::ReadProjects
+        | Permission::ReadProviders
+        | Permission::ReadModels
+        | Permission::UseGateway => true,
     }
 }
 

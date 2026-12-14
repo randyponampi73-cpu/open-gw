@@ -1,0 +1,158 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT id, workspace_id, user_id, provider_id, state_hash, redirect_uri,\n                   scopes_json, key_id, encrypted_pkce_verifier, expires_at, consumed_at, created_at\n            FROM oauth_states\n            WHERE provider_id = ?1 AND state_hash = ?2\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "workspace_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "provider_id",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "provider_id"
+          }
+        }
+      },
+      {
+        "name": "state_hash",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "state_hash"
+          }
+        }
+      },
+      {
+        "name": "redirect_uri",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "redirect_uri"
+          }
+        }
+      },
+      {
+        "name": "scopes_json",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "scopes_json"
+          }
+        }
+      },
+      {
+        "name": "key_id",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "name": "encrypted_pkce_verifier",
+        "ordinal": 8,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "encrypted_pkce_verifier"
+          }
+        }
+      },
+      {
+        "name": "expires_at",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "name": "consumed_at",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "consumed_at"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_states",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "206ded1480731da49fa2d82040893f5761f40d03fd0edcb0dcaf02de94a82979"
+}

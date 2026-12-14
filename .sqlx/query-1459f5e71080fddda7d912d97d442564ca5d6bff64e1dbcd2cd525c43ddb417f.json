@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE provider_connections\n            SET status = ?3,\n                last_verified_at = COALESCE(?4, last_verified_at),\n                last_error_code = ?5,\n                updated_at = ?6\n            WHERE workspace_id = ?1 AND provider_id = ?2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "1459f5e71080fddda7d912d97d442564ca5d6bff64e1dbcd2cd525c43ddb417f"
+}

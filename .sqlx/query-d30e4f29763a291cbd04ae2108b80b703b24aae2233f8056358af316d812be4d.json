@@ -1,0 +1,206 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT id, workspace_id, provider_id, display_name, auth_method, status,\n                   key_id, encrypted_secret, encrypted_refresh_token, scopes_json,\n                   token_expires_at, last_verified_at, last_error_code, created_by_user_id,\n                   created_at, updated_at\n            FROM provider_connections\n            WHERE workspace_id = ?1\n            ORDER BY provider_id ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "workspace_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "name": "provider_id",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "provider_id"
+          }
+        }
+      },
+      {
+        "name": "display_name",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "auth_method",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "auth_method"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "key_id",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "name": "encrypted_secret",
+        "ordinal": 7,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "encrypted_secret"
+          }
+        }
+      },
+      {
+        "name": "encrypted_refresh_token",
+        "ordinal": 8,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "encrypted_refresh_token"
+          }
+        }
+      },
+      {
+        "name": "scopes_json",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "scopes_json"
+          }
+        }
+      },
+      {
+        "name": "token_expires_at",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "token_expires_at"
+          }
+        }
+      },
+      {
+        "name": "last_verified_at",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "last_verified_at"
+          }
+        }
+      },
+      {
+        "name": "last_error_code",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "last_error_code"
+          }
+        }
+      },
+      {
+        "name": "created_by_user_id",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "created_by_user_id"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 15,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_connections",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "d30e4f29763a291cbd04ae2108b80b703b24aae2233f8056358af316d812be4d"
+}

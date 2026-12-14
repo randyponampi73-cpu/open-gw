@@ -89,6 +89,9 @@ pub enum Permission {
     ManageProjects,
     ReadApiKeys,
     ManageApiKeys,
+    ReadProviders,
+    ManageProviders,
+    ReadModels,
     ReadAuditLogs,
     UseGateway,
 }
@@ -104,6 +107,9 @@ impl Permission {
             Self::ManageProjects => "manage_projects",
             Self::ReadApiKeys => "read_api_keys",
             Self::ManageApiKeys => "manage_api_keys",
+            Self::ReadProviders => "read_providers",
+            Self::ManageProviders => "manage_providers",
+            Self::ReadModels => "read_models",
             Self::ReadAuditLogs => "read_audit_logs",
             Self::UseGateway => "use_gateway",
         }

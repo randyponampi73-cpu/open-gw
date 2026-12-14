@@ -1,0 +1,20 @@
+[package]
+name = "open-provider"
+description = "Provider manifest, registry, isolated adapter trait, canonical message schema, capability registry, and SSRF protection for OPEN"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures-core.workspace = true
+open-core.workspace = true
+open-security.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+url.workspace = true

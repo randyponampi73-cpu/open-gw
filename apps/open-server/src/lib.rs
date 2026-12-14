@@ -5,4 +5,5 @@ pub mod cli;
 pub mod doctor;
 pub mod http;
 pub mod logging;
+pub mod provider_api;
 pub mod security_mw;

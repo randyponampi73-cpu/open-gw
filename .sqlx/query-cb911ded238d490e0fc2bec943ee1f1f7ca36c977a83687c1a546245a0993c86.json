@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO providers (\n                id, name, description, auth_methods_json,\n                integration_status, runtime_status, docs_url, verified_at,\n                created_at, updated_at\n            )\n            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)\n            ON CONFLICT(id) DO UPDATE SET\n                name = excluded.name,\n                description = excluded.description,\n                auth_methods_json = excluded.auth_methods_json,\n                integration_status = excluded.integration_status,\n                runtime_status = excluded.runtime_status,\n                docs_url = excluded.docs_url,\n                verified_at = excluded.verified_at,\n                updated_at = excluded.updated_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "cb911ded238d490e0fc2bec943ee1f1f7ca36c977a83687c1a546245a0993c86"
+}

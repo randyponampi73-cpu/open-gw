@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE oauth_states\n            SET consumed_at = ?3\n            WHERE provider_id = ?1 AND state_hash = ?2 AND consumed_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "e772a1b6d16beeddbd33ee73b82dda71807359fb0dfae661c3563728975eedc4"
+}

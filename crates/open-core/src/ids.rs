@@ -110,6 +110,21 @@ define_prefixed_id!(
     AuditLogId,
     "aud_"
 );
+define_prefixed_id!(
+    /// Strongly-typed provider connection record identifier.
+    ProviderConnectionId,
+    "pconn_"
+);
+define_prefixed_id!(
+    /// Strongly-typed discovered provider model record identifier.
+    ProviderModelId,
+    "pmdl_"
+);
+define_prefixed_id!(
+    /// Strongly-typed single-use OAuth state record identifier.
+    OAuthStateId,
+    "ost_"
+);
 
 #[cfg(test)]
 mod tests {

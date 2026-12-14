@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE provider_connections\n            SET status = 'revoked',\n                encrypted_secret = ?3,\n                encrypted_refresh_token = NULL,\n                token_expires_at = NULL,\n                last_error_code = NULL,\n                updated_at = ?4\n            WHERE workspace_id = ?1 AND provider_id = ?2 AND status != 'revoked'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "daa64453829fd19269e1b169772327c28f88e92fd4391737ed458450933ca12b"
+}

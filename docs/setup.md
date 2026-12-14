@@ -71,6 +71,22 @@ cargo run --bin open-gw -- keys revoke <KEY_ID_OR_LOOKUP_ID> --yes
 cargo run --bin open-gw -- keys rotate-master --yes
 ```
 
+### 5. Inspecting Providers & Models (`providers`, `models`)
+
+```bash
+# List built-in providers with official integration & workspace connection status
+cargo run --bin open-gw -- providers list
+
+# Test an active provider connection in the default workspace
+cargo run --bin open-gw -- providers test <PROVIDER_ID>
+
+# List discovered models and capabilities for the default workspace
+cargo run --bin open-gw -- models list
+cargo run --bin open-gw -- models list --provider <PROVIDER_ID>
+```
+
+> Built-in real provider adapters start as `unverified` / `disabled` until formally verified against official provider documentation. Deterministic mock providers live strictly in `tests/mock-providers` and are never linked into the production `open-gw` binary.
+
 ## Configuration
 
 Precedence order (highest wins):

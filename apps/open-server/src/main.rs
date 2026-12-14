@@ -1,6 +1,7 @@
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use clap::Parser;
@@ -8,10 +9,15 @@ use open_auth::AuthService;
 use open_config::{ConfigLoader, ConfigOverrides, EnvSource, SystemEnv};
 use open_core::{AppMode, BINARY_NAME, VERSION};
 use open_identity::{IdentityService, SetupRequest};
+use open_oauth::ProviderConnectionService;
+use open_provider::ProviderRegistry;
 use open_security::{
     KeyRing, MasterKey, MasterKeySource, generate_master_key_file, write_key_ring_file,
 };
-use open_server::cli::{Cli, Command, KeysArgs, KeysCommand, SetupArgs};
+use open_server::cli::{
+    Cli, Command, KeysArgs, KeysCommand, ModelsArgs, ModelsCommand, ProvidersArgs,
+    ProvidersCommand, SetupArgs,
+};
 use open_server::doctor::run_doctor;
 use open_server::http::{AppState, os_shutdown_signal, serve_with_shutdown};
 use open_server::logging::init_logging;
@@ -48,6 +54,8 @@ async fn main() -> ExitCode {
             }
         }
         Command::Keys(args) => run_keys(cli.config.as_deref(), args).await,
+        Command::Providers(args) => run_providers(cli.config.as_deref(), args).await,
+        Command::Models(args) => run_models(cli.config.as_deref(), args).await,
     }
 }
 
@@ -213,7 +221,7 @@ async fn run_serve(config_path: Option<&Path>, overrides: ConfigOverrides) -> Ex
     let key_file = config
         .security
         .resolved_master_key_file(&config.storage.data_dir);
-    match KeyRing::load(env_key.as_deref(), &key_file) {
+    let loaded_keyring = match KeyRing::load(env_key.as_deref(), &key_file) {
         Ok(ring) => {
             if let Err(err) = IdentityService::verify_master_key_canary(&db, &ring).await {
                 error!(error = %err, "Master key failed canary verification against stored secrets");
@@ -224,6 +232,7 @@ async fn run_serve(config_path: Option<&Path>, overrides: ConfigOverrides) -> Ex
                 return ExitCode::FAILURE;
             }
             info!(active_key_id = %ring.active_key_id(), "Master key loaded and canary verified");
+            Some(Arc::new(ring))
         }
         Err(err) if config.mode == AppMode::Server => {
             error!(error = %err, "Master key is required in Server Mode");
@@ -236,7 +245,16 @@ async fn run_serve(config_path: Option<&Path>, overrides: ConfigOverrides) -> Ex
                 error = %err,
                 "Master key not configured yet in Local Mode; run `open-gw setup` to initialize credentials"
             );
+            None
         }
+    };
+
+    let registry = Arc::new(ProviderRegistry::built_in_catalog());
+    if let Err(err) = ProviderConnectionService::sync_catalog(&db, &registry).await {
+        error!(error = %err, "Failed to sync built-in provider catalog");
+        eprintln!("error: failed to synchronize provider catalog: {err}");
+        db.close().await;
+        return ExitCode::FAILURE;
     }
 
     match db.count_admins().await {
@@ -272,7 +290,7 @@ async fn run_serve(config_path: Option<&Path>, overrides: ConfigOverrides) -> Ex
         }
     };
 
-    let state = AppState::from_config(db, &config);
+    let state = AppState::with_provider_engine(db, &config, registry, loaded_keyring);
     let shutdown_timeout = Duration::from_secs(config.server.shutdown_timeout_secs);
 
     if let Err(err) =
@@ -531,4 +549,186 @@ fn next_key_version(current: &str) -> String {
         return format!("v{}", num.saturating_add(1));
     }
     format!("v{}", uuid::Uuid::new_v4().simple())
+}
+
+async fn run_providers(config_path: Option<&Path>, args: ProvidersArgs) -> ExitCode {
+    let overrides = ConfigOverrides {
+        data_dir: args.data_dir,
+        ..ConfigOverrides::default()
+    };
+    let loaded = match ConfigLoader::load(config_path, &SystemEnv, overrides) {
+        Ok(loaded) => loaded,
+        Err(err) => {
+            eprintln!("error: configuration failed: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let config = loaded.config;
+    let registry = ProviderRegistry::built_in_catalog();
+
+    match args.command {
+        ProvidersCommand::List => {
+            let db_opt = Database::connect_and_migrate(&config.storage).await.ok();
+            let connections = if let Some(ref db) = db_opt {
+                if let Ok(Some(ws)) = db.find_default_workspace().await {
+                    db.list_provider_connections_in_workspace(&ws.id)
+                        .await
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            };
+
+            println!("Built-in Provider Catalog:");
+            for manifest in registry.list_catalog() {
+                let conn_status = if !manifest.is_connectable() {
+                    "unsupported"
+                } else {
+                    connections
+                        .iter()
+                        .find(|c| c.provider_id == manifest.id)
+                        .map_or("not_connected", |c| c.status.as_str())
+                };
+                println!(
+                    "  {:<15} integration={:<10} runtime={:<8} connection={}",
+                    manifest.id,
+                    manifest.integration_status.as_str(),
+                    manifest.runtime_status.as_str(),
+                    conn_status
+                );
+            }
+            if let Some(db) = db_opt {
+                db.close().await;
+            }
+            ExitCode::SUCCESS
+        }
+        ProvidersCommand::Test { provider_id } => {
+            let db = match Database::connect_and_migrate(&config.storage).await {
+                Ok(db) => db,
+                Err(err) => {
+                    eprintln!("error: storage initialization failed: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let Some(workspace) = (match db.find_default_workspace().await {
+                Ok(ws) => ws,
+                Err(err) => {
+                    eprintln!("error: failed to load default workspace: {err}");
+                    db.close().await;
+                    return ExitCode::FAILURE;
+                }
+            }) else {
+                eprintln!("error: OPEN is not initialized yet; run `open-gw setup` first");
+                db.close().await;
+                return ExitCode::FAILURE;
+            };
+
+            let env_key = SystemEnv.get("OPEN_MASTER_KEY");
+            let key_file = config
+                .security
+                .resolved_master_key_file(&config.storage.data_dir);
+            let keyring = match KeyRing::load(env_key.as_deref(), &key_file) {
+                Ok(ring) => ring,
+                Err(err) => {
+                    eprintln!("error: failed to load master key: {err}");
+                    db.close().await;
+                    return ExitCode::FAILURE;
+                }
+            };
+
+            let code = match ProviderConnectionService::test_connection(
+                &db,
+                &registry,
+                &keyring,
+                &workspace.id,
+                &provider_id,
+            )
+            .await
+            {
+                Ok(res) => {
+                    println!(
+                        "Provider '{}' connection test OK ({}ms): {}",
+                        provider_id, res.latency_ms, res.detail
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: provider test failed: {err}");
+                    ExitCode::FAILURE
+                }
+            };
+            db.close().await;
+            code
+        }
+    }
+}
+
+async fn run_models(config_path: Option<&Path>, args: ModelsArgs) -> ExitCode {
+    let overrides = ConfigOverrides {
+        data_dir: args.data_dir,
+        ..ConfigOverrides::default()
+    };
+    let loaded = match ConfigLoader::load(config_path, &SystemEnv, overrides) {
+        Ok(loaded) => loaded,
+        Err(err) => {
+            eprintln!("error: configuration failed: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let config = loaded.config;
+
+    match args.command {
+        ModelsCommand::List { provider } => {
+            let db = match Database::connect_and_migrate(&config.storage).await {
+                Ok(db) => db,
+                Err(err) => {
+                    eprintln!("error: storage initialization failed: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let Some(workspace) = (match db.find_default_workspace().await {
+                Ok(ws) => ws,
+                Err(err) => {
+                    eprintln!("error: failed to load default workspace: {err}");
+                    db.close().await;
+                    return ExitCode::FAILURE;
+                }
+            }) else {
+                eprintln!("error: OPEN is not initialized yet; run `open-gw setup` first");
+                db.close().await;
+                return ExitCode::FAILURE;
+            };
+
+            let code = match db
+                .list_provider_models_in_workspace(&workspace.id, provider.as_deref())
+                .await
+            {
+                Ok(models) => {
+                    if models.is_empty() {
+                        println!("No discovered models found for default workspace.");
+                    } else {
+                        for m in models {
+                            println!(
+                                "{}/{}  enabled={}  available={}  ctx={:?}",
+                                m.provider_id,
+                                m.model_id,
+                                m.is_enabled,
+                                m.is_available,
+                                m.context_window
+                            );
+                        }
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: failed to list models: {err}");
+                    ExitCode::FAILURE
+                }
+            };
+            db.close().await;
+            code
+        }
+    }
 }

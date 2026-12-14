@@ -193,7 +193,39 @@ impl IdentityService {
             updates.push((rec.id, new_enc.key_id, new_enc.ciphertext));
         }
 
-        let rotated_records = db.apply_rotated_secrets(&updates).await?;
+        let rotated_secrets = db.apply_rotated_secrets(&updates).await?;
+
+        // Also re-encrypt any active provider_connections credentials under the rotated key_id.
+        let connections = db.list_all_encrypted_provider_connections().await?;
+        let mut conn_updates = Vec::with_capacity(connections.len());
+        for conn in connections {
+            let aad = format!("provider_conn:{}:{}", conn.workspace_id, conn.provider_id);
+            let old_secret = EncryptedSecret {
+                key_id: conn.key_id.clone(),
+                ciphertext: conn.encrypted_secret,
+            };
+            let new_secret = next_ring.reencrypt(aad.as_bytes(), &old_secret)?;
+
+            let new_refresh = match conn.encrypted_refresh_token {
+                Some(rt) if !rt.is_empty() => {
+                    let old_rt = EncryptedSecret {
+                        key_id: conn.key_id.clone(),
+                        ciphertext: rt,
+                    };
+                    Some(next_ring.reencrypt(aad.as_bytes(), &old_rt)?.ciphertext)
+                }
+                _ => None,
+            };
+
+            conn_updates.push(open_storage::RotatedConnectionSecret {
+                id: conn.id,
+                new_key_id: new_secret.key_id,
+                new_encrypted_secret: new_secret.ciphertext,
+                new_encrypted_refresh_token: new_refresh,
+            });
+        }
+        let rotated_conns = db.apply_rotated_connection_secrets(&conn_updates).await?;
+        let rotated_records = rotated_secrets + rotated_conns;
         let new_key_id = next_ring.active_key_id().to_owned();
 
         let default_ws = db.find_default_workspace().await?.map(|w| w.id);

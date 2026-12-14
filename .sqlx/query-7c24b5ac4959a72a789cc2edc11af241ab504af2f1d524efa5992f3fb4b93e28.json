@@ -1,0 +1,194 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT id, workspace_id, provider_id, connection_id, model_id, display_name,\n                   context_window, max_input_tokens, max_output_tokens, capabilities_json,\n                   is_enabled, is_available, last_verified_at, created_at, updated_at\n            FROM provider_models\n            WHERE workspace_id = ?1 AND (?2 IS NULL OR provider_id = ?2)\n            ORDER BY provider_id ASC, model_id ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "workspace_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "name": "provider_id",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "provider_id"
+          }
+        }
+      },
+      {
+        "name": "connection_id",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "connection_id"
+          }
+        }
+      },
+      {
+        "name": "model_id",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "model_id"
+          }
+        }
+      },
+      {
+        "name": "display_name",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "name": "context_window",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "context_window"
+          }
+        }
+      },
+      {
+        "name": "max_input_tokens",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "max_input_tokens"
+          }
+        }
+      },
+      {
+        "name": "max_output_tokens",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "max_output_tokens"
+          }
+        }
+      },
+      {
+        "name": "capabilities_json",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "capabilities_json"
+          }
+        }
+      },
+      {
+        "name": "is_enabled",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "is_enabled"
+          }
+        }
+      },
+      {
+        "name": "is_available",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "is_available"
+          }
+        }
+      },
+      {
+        "name": "last_verified_at",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "last_verified_at"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "provider_models",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "7c24b5ac4959a72a789cc2edc11af241ab504af2f1d524efa5992f3fb4b93e28"
+}

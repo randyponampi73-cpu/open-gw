@@ -8,10 +8,13 @@ members = [
     "crates/open-storage",
     "crates/open-identity",
     "crates/open-auth",
+    "crates/open-provider",
+    "crates/open-oauth",
+    "tests/mock-providers",
 ]
 
 [workspace.package]
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
@@ -20,18 +23,24 @@ authors = ["OPEN Contributors"]
 
 [workspace.dependencies]
 # Internal crates
-open-core = { version = "0.1.0-alpha.2", path = "crates/open-core" }
-open-config = { version = "0.1.0-alpha.2", path = "crates/open-config" }
-open-security = { version = "0.1.0-alpha.2", path = "crates/open-security" }
-open-storage = { version = "0.1.0-alpha.2", path = "crates/open-storage" }
-open-identity = { version = "0.1.0-alpha.2", path = "crates/open-identity" }
-open-auth = { version = "0.1.0-alpha.2", path = "crates/open-auth" }
+open-core = { version = "0.1.0-alpha.3", path = "crates/open-core" }
+open-config = { version = "0.1.0-alpha.3", path = "crates/open-config" }
+open-security = { version = "0.1.0-alpha.3", path = "crates/open-security" }
+open-storage = { version = "0.1.0-alpha.3", path = "crates/open-storage" }
+open-identity = { version = "0.1.0-alpha.3", path = "crates/open-identity" }
+open-auth = { version = "0.1.0-alpha.3", path = "crates/open-auth" }
+open-provider = { version = "0.1.0-alpha.3", path = "crates/open-provider" }
+open-oauth = { version = "0.1.0-alpha.3", path = "crates/open-oauth" }
+open-mock-providers = { version = "0.1.0-alpha.3", path = "tests/mock-providers" }
 
 # Web & async runtime
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "matched-path", "query"] }
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal", "net", "time", "fs"] }
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["trace", "request-id", "sensitive-headers", "timeout", "util"] }
+futures-core = "0.3.34"
+futures-util = "0.3.34"
+url = "2.5.9"
 
 # Storage
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "time"] }

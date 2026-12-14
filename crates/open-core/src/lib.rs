@@ -6,7 +6,10 @@ pub mod rbac;
 pub mod types;
 
 pub use error::{ErrorEnvelope, ErrorKind, OpenError, PublicError};
-pub use ids::{ApiKeyId, AuditLogId, ProjectId, RequestId, SessionId, UserId, WorkspaceId};
+pub use ids::{
+    ApiKeyId, AuditLogId, OAuthStateId, ProjectId, ProviderConnectionId, ProviderModelId,
+    RequestId, SessionId, UserId, WorkspaceId,
+};
 pub use rbac::{ActorType, AuditOutcome, Permission, UserRole, WorkspaceRole};
 pub use types::{AppMode, DatabaseHealth, HealthResponse, HealthStatus};
 

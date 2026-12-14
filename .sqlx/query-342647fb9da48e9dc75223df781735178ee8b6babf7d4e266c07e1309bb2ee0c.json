@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM provider_models WHERE workspace_id = ?1 AND provider_id = ?2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "342647fb9da48e9dc75223df781735178ee8b6babf7d4e266c07e1309bb2ee0c"
+}

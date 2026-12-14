@@ -1,4 +1,4 @@
-# Architecture Overview (M2 Identity & Security)
+# Architecture Overview (M3 Provider Engine)
 
 OPEN is built as a modular Rust monolith organized as a Cargo workspace with strict unidirectional crate dependencies and zero cycles.
 
@@ -6,33 +6,39 @@ OPEN is built as a modular Rust monolith organized as a Cargo workspace with str
 
 ```text
 apps/open-server (binary: open-gw)
-  ├── crates/open-auth
-  │     ├── crates/open-identity
-  │     │     ├── crates/open-storage
+  ├── crates/open-oauth
+  │     ├── crates/open-provider
   │     │     ├── crates/open-security
   │     │     └── crates/open-core
   │     ├── crates/open-storage
   │     ├── crates/open-security
   │     └── crates/open-core
+  ├── crates/open-provider
+  ├── crates/open-auth
   ├── crates/open-identity
   ├── crates/open-storage
-  │     ├── crates/open-config
-  │     │     └── crates/open-core
-  │     └── crates/open-core
   ├── crates/open-security
-  │     └── crates/open-core
   ├── crates/open-config
+  └── crates/open-core
+
+[dev-dependencies ONLY — never linked into production open-gw binary]
+tests/mock-providers (open-mock-providers)
+  ├── crates/open-provider
+  ├── crates/open-security
   └── crates/open-core
 ```
 
-Domain crates never depend on `open-server`.
+Domain crates never depend on `open-server`, and `open-mock-providers` is strictly restricted to `[dev-dependencies]`.
 
 ## Crate Responsibilities
 
-- **`open-core`**: Domain IDs (`RequestId`, `WorkspaceId`, `ProjectId`, `UserId`, `SessionId`, `ApiKeyId`, `AuditLogId`), `AppMode`, RBAC roles/permissions (`UserRole`, `WorkspaceRole`, `Permission`), audit enums, 15-category error taxonomy (`ErrorKind`), and sanitized `ErrorEnvelope`.
-- **`open-config`**: Layered config loader (defaults → TOML → `OPEN_*` env → CLI overrides) strictly isolated via injected `EnvSource`, `deny_unknown_fields`, loopback enforcement in Local Mode, and `SecurityConfig` validation.
-- **`open-security`**: AES-256-GCM AEAD encryption with versioned `KeyRing` and rotation, `0600` master key file permission checks, Argon2id password hashing (min 12 chars), `sk-open-<lookup_id>_<secret>` API key minting + constant-time SHA-256 verification, session/CSRF CSPRNG tokens, zeroized `SecretString`, and redaction utilities.
-- **`open-storage`**: Async SQLite pool (`WAL`, `foreign_keys = ON`, `busy_timeout`, bounded pool), embedded SQLx migrations (`0001_init_schema_meta.sql`, `0002_identity_security.sql`), compile-time checked `.sqlx/` queries, non-mutating `inspect_readonly()`, and tenant-scoped repositories for users, sessions, workspaces, workspace members, projects, API keys, encrypted secrets, and audit logs.
-- **`open-identity`**: Atomic first-time setup bootstrap (admin + default workspace + default project + encrypted canary), startup canary verification, transactional master-key rotation, and workspace-scoped project management.
-- **`open-auth`**: Session login/logout/expiry/revocation, constant-time CSRF verification, API key authentication/revocation, and RBAC + workspace/project authorization (`Authorizer`).
-- **`open-server` (`open-gw`)**: Clap CLI (`setup`, `serve`, `doctor`, `keys`), Axum HTTP server with outermost `x-request-id` middleware, sensitive header redaction, `TraceLayer`, Local Mode `Host`/`Origin` DNS-rebinding & CSRF guards, sliding-window rate limiter, body size limit, timeout, baseline security headers, standardized `404`/`405` JSON envelopes, `/admin/api/*` (session + CSRF auth), `/v1/auth/whoami` (API key auth), and graceful shutdown (`SIGINT`/`SIGTERM`).
+- **`open-core`**: Domain IDs (`RequestId`, `WorkspaceId`, `ProjectId`, `UserId`, `SessionId`, `ApiKeyId`, `AuditLogId`, `ProviderConnectionId`, `ProviderModelId`, `OAuthStateId`), `AppMode`, RBAC roles/permissions, audit enums, 15-category error taxonomy, and sanitized `ErrorEnvelope`.
+- **`open-config`**: Layered config loader strictly isolated via injected `EnvSource`, `deny_unknown_fields`, loopback enforcement in Local Mode, and `SecurityConfig` validation.
+- **`open-security`**: AES-256-GCM AEAD encryption with versioned `KeyRing` and rotation, `0600` master key file permission enforcement, Argon2id password hashing, `sk-open-<lookup_id>_<secret>` API keys + constant-time SHA-256 verification, session/CSRF CSPRNG tokens, zeroized `SecretString`, and redaction utilities.
+- **`open-storage`**: Async SQLite pool (`WAL`, `foreign_keys = ON`, `busy_timeout`), embedded SQLx migrations (`0001`, `0002`, `0003`), compile-time checked `.sqlx/` queries, non-mutating `inspect_readonly()`, and tenant-scoped repositories (users, sessions, workspaces, projects, API keys, encrypted secrets, audit logs, providers, encrypted provider connections, provider models, and atomic single-use `oauth_states`).
+- **`open-identity`**: Atomic setup bootstrap, startup canary verification, transactional master-key rotation (covering both `encrypted_secrets` and `provider_connections`), and workspace-scoped project management.
+- **`open-auth`**: Session login/logout/expiry/revocation, constant-time CSRF verification, API key authentication/revocation, and RBAC + workspace/project authorization.
+- **`open-provider`**: `ProviderManifest` (enforcing `docs_url` + `verified_at` for `SUPPORTED`), honest built-in catalog (`Unverified`/`Disabled` until verified), isolated object-safe `ProviderAdapter` trait, canonical message schema (`ContentPart`, `UsageStatus`), capability matching (`CapabilitySupport`), normalized fallback eligibility, and outbound SSRF URL validation (`ssrf.rs`).
+- **`open-oauth`**: RFC 7636 PKCE (S256), single-use expiring `oauth_states` with encrypted PKCE verifier and atomic replay protection, exact redirect URI validation, token exchange/refresh/revoke, and encrypted BYO API key connection management with model discovery.
+- **`tests/mock-providers`**: Test-only deterministic mock provider covering all 11 PRD Section 16 scenarios (`Success`, `RateLimit`, `QuotaExhausted`, `AuthError`, `Timeout`, `Unavailable`, `InvalidResponse`, `ContextLengthExceeded`, `SafetyRefusal`, `StreamSuccess`, `StreamInterrupted`) plus mock OAuth flows.
+- **`open-server` (`open-gw`)**: Clap CLI (`setup`, `serve`, `doctor`, `keys`, `providers`, `models`), Axum HTTP server with security guards, `/admin/api/*`, `/admin/api/providers/*`, `/oauth/{provider_id}/callback`, `/v1/auth/whoami`, and graceful shutdown.

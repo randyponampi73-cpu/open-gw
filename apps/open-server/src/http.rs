@@ -12,6 +12,8 @@ use open_config::OpenConfig;
 use open_core::{
     AppMode, BINARY_NAME, ErrorKind, HealthResponse, HealthStatus, OpenError, RequestId, VERSION,
 };
+use open_provider::ProviderRegistry;
+use open_security::KeyRing;
 use open_storage::Database;
 use time::OffsetDateTime;
 use tokio::net::TcpListener;
@@ -23,6 +25,7 @@ use tower_http::trace::TraceLayer;
 use tracing::{error, info, warn};
 
 use crate::admin_api::build_api_routes;
+use crate::provider_api::build_provider_routes;
 use crate::security_mw::{
     SecurityPolicy, SlidingWindowLimiter, method_not_allowed_handler, security_guard_middleware,
 };
@@ -38,11 +41,28 @@ pub struct AppState {
     pub security: SecurityPolicy,
     pub max_body_bytes: usize,
     pub request_timeout: Duration,
+    pub registry: Arc<ProviderRegistry>,
+    pub keyring: Option<Arc<KeyRing>>,
 }
 
 impl AppState {
     #[must_use]
     pub fn from_config(db: Database, config: &OpenConfig) -> Self {
+        Self::with_provider_engine(
+            db,
+            config,
+            Arc::new(ProviderRegistry::built_in_catalog()),
+            None,
+        )
+    }
+
+    #[must_use]
+    pub fn with_provider_engine(
+        db: Database,
+        config: &OpenConfig,
+        registry: Arc<ProviderRegistry>,
+        keyring: Option<Arc<KeyRing>>,
+    ) -> Self {
         let security = SecurityPolicy {
             mode: config.mode,
             allowed_origins: config.security.allowed_origins.clone(),
@@ -56,6 +76,8 @@ impl AppState {
             security,
             max_body_bytes: config.security.max_body_bytes,
             request_timeout: Duration::from_secs(config.security.request_timeout_secs),
+            registry,
+            keyring,
         }
     }
 
@@ -69,7 +91,7 @@ impl AppState {
     }
 }
 
-/// Builds the Axum HTTP router with `/health`, `/ready`, `/admin/api/*`, `/v1/auth/whoami`,
+/// Builds the Axum HTTP router with `/health`, `/ready`, `/admin/api/*`, `/oauth/*`, `/v1/auth/whoami`,
 /// request-id propagation, Host/Origin/rate-limit/security-header guards, sensitive header redaction,
 /// body size limits, timeouts, and standardized JSON error envelopes (including 404 & 405).
 pub fn build_router(state: AppState) -> Router {
@@ -89,6 +111,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/health", get(health_handler))
         .route("/ready", get(ready_handler))
         .merge(build_api_routes())
+        .merge(build_provider_routes())
         .fallback(not_found_handler)
         .method_not_allowed_fallback(method_not_allowed_handler)
         .layer(DefaultBodyLimit::max(max_body_bytes))

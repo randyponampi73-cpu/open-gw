@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO provider_connections (\n                id, workspace_id, provider_id, display_name, auth_method, status,\n                key_id, encrypted_secret, encrypted_refresh_token, scopes_json,\n                token_expires_at, last_verified_at, last_error_code, created_by_user_id,\n                created_at, updated_at\n            )\n            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)\n            ON CONFLICT(workspace_id, provider_id) DO UPDATE SET\n                display_name = excluded.display_name,\n                auth_method = excluded.auth_method,\n                status = excluded.status,\n                key_id = excluded.key_id,\n                encrypted_secret = excluded.encrypted_secret,\n                encrypted_refresh_token = excluded.encrypted_refresh_token,\n                scopes_json = excluded.scopes_json,\n                token_expires_at = excluded.token_expires_at,\n                last_verified_at = excluded.last_verified_at,\n                last_error_code = excluded.last_error_code,\n                updated_at = excluded.updated_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 15
+    },
+    "nullable": []
+  },
+  "hash": "97f5405760e7246bcfabc22629459c62620b3ad422b6922ff91aa840de8b6414"
+}

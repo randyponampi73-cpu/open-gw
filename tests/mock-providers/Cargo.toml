@@ -1,0 +1,20 @@
+[package]
+name = "open-mock-providers"
+description = "Test-only deterministic mock provider adapters covering all PRD Section 16 scenarios (never linked in production binaries)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures-util.workspace = true
+open-provider.workspace = true
+open-security.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

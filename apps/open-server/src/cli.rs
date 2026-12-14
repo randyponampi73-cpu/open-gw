@@ -32,6 +32,10 @@ pub enum Command {
     Doctor(DoctorArgs),
     /// Manage OPEN API keys and master encryption key rotation.
     Keys(KeysArgs),
+    /// Inspect built-in provider catalog and test configured provider connections.
+    Providers(ProvidersArgs),
+    /// Inspect discovered models and capability descriptors.
+    Models(ModelsArgs),
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -201,5 +205,46 @@ pub enum KeysCommand {
         /// Confirm master key rotation without interactive prompt.
         #[arg(long)]
         yes: bool,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct ProvidersArgs {
+    /// Data directory override.
+    #[arg(long, global = true, value_name = "PATH")]
+    pub data_dir: Option<PathBuf>,
+
+    #[command(subcommand)]
+    pub command: ProvidersCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ProvidersCommand {
+    /// List built-in providers with official integration status and workspace connection status.
+    List,
+    /// Test an active provider connection in the default workspace.
+    Test {
+        /// Provider ID (e.g. `openai`).
+        provider_id: String,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct ModelsArgs {
+    /// Data directory override.
+    #[arg(long, global = true, value_name = "PATH")]
+    pub data_dir: Option<PathBuf>,
+
+    #[command(subcommand)]
+    pub command: ModelsCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ModelsCommand {
+    /// List discovered models and capabilities for the default workspace.
+    List {
+        /// Optional provider ID filter.
+        #[arg(long)]
+        provider: Option<String>,
     },
 }

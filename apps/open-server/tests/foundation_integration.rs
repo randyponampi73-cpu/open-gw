@@ -86,8 +86,8 @@ async fn health_ready_404_405_503_and_security_headers() {
             assert_eq!(health.mode, AppMode::Local);
             assert_eq!(health.database.journal_mode, "wal");
             assert!(health.database.foreign_keys);
-            assert_eq!(health.database.schema_version, "2");
-            assert!(health.database.applied_migrations >= 2);
+            assert_eq!(health.database.schema_version, "3");
+            assert!(health.database.applied_migrations >= 3);
         }
     }
 
