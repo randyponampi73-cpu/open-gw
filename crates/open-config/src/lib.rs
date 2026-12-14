@@ -6,5 +6,5 @@ pub mod model;
 pub use error::ConfigError;
 pub use model::{
     ConfigLoader, ConfigOverrides, EnvSource, LoadedConfig, LogFormat, LogLevel, LoggingConfig,
-    MapEnv, OpenConfig, ServerConfig, StorageConfig, SystemEnv,
+    MapEnv, OpenConfig, SecurityConfig, ServerConfig, StorageConfig, SystemEnv,
 };

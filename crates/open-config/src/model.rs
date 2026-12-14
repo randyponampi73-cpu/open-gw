@@ -24,6 +24,22 @@ pub const DEFAULT_SHUTDOWN_TIMEOUT_SECS: u64 = 15;
 pub const MIN_SHUTDOWN_TIMEOUT_SECS: u64 = 1;
 pub const MAX_SHUTDOWN_TIMEOUT_SECS: u64 = 300;
 
+pub const DEFAULT_SESSION_TTL_HOURS: u64 = 168;
+pub const MIN_SESSION_TTL_HOURS: u64 = 1;
+pub const MAX_SESSION_TTL_HOURS: u64 = 720;
+
+pub const DEFAULT_MAX_BODY_BYTES: usize = 1_048_576;
+pub const MIN_MAX_BODY_BYTES: usize = 1_024;
+pub const MAX_MAX_BODY_BYTES: usize = 16 * 1_048_576;
+
+pub const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 30;
+pub const MIN_REQUEST_TIMEOUT_SECS: u64 = 1;
+pub const MAX_REQUEST_TIMEOUT_SECS: u64 = 300;
+
+pub const DEFAULT_RATE_LIMIT_RPM: u32 = 120;
+pub const MIN_RATE_LIMIT_RPM: u32 = 1;
+pub const MAX_RATE_LIMIT_RPM: u32 = 100_000;
+
 /// Supported log verbosity levels (PRD Section 15: ERROR..TRACE).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -138,16 +154,21 @@ pub struct StorageConfig {
 
 impl Default for StorageConfig {
     fn default() -> Self {
+        Self::default_for_env(&SystemEnv)
+    }
+}
+
+impl StorageConfig {
+    #[must_use]
+    pub fn default_for_env(env: &impl EnvSource) -> Self {
         Self {
-            data_dir: default_data_dir(),
+            data_dir: default_data_dir_from_env(env),
             database_path: None,
             max_connections: DEFAULT_MAX_CONNECTIONS,
             busy_timeout_ms: DEFAULT_BUSY_TIMEOUT_MS,
         }
     }
-}
 
-impl StorageConfig {
     /// Returns the resolved SQLite database file path.
     #[must_use]
     pub fn resolved_database_path(&self) -> PathBuf {
@@ -156,6 +177,57 @@ impl StorageConfig {
             Some(relative) => self.data_dir.join(relative),
             None => self.data_dir.join("open.db"),
         }
+    }
+}
+
+/// Security and HTTP hardening configuration (never contains plaintext secrets).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecurityConfig {
+    /// Optional path to a `0600` master key file (defaults to `<data_dir>/master.key` when `OPEN_MASTER_KEY` is unset).
+    pub master_key_file: Option<PathBuf>,
+    /// Session lifetime in hours.
+    pub session_ttl_hours: u64,
+    /// Whether session cookies include the `Secure` attribute. Defaults to `false` in Local Mode and `true` in Server Mode.
+    pub cookie_secure: Option<bool>,
+    /// Maximum allowed HTTP request body size in bytes.
+    pub max_body_bytes: usize,
+    /// Maximum HTTP request timeout in seconds.
+    pub request_timeout_secs: u64,
+    /// Explicit CORS/Origin allowlist for Server Mode (empty = disallow cross-origin requests).
+    pub allowed_origins: Vec<String>,
+    /// Per-client sliding-window request limit per minute.
+    pub rate_limit_rpm: u32,
+}
+
+impl Default for SecurityConfig {
+    fn default() -> Self {
+        Self {
+            master_key_file: None,
+            session_ttl_hours: DEFAULT_SESSION_TTL_HOURS,
+            cookie_secure: None,
+            max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            request_timeout_secs: DEFAULT_REQUEST_TIMEOUT_SECS,
+            allowed_origins: Vec::new(),
+            rate_limit_rpm: DEFAULT_RATE_LIMIT_RPM,
+        }
+    }
+}
+
+impl SecurityConfig {
+    /// Returns the resolved master key file path (outside the SQLite database).
+    #[must_use]
+    pub fn resolved_master_key_file(&self, data_dir: &Path) -> PathBuf {
+        match &self.master_key_file {
+            Some(path) if path.is_absolute() => path.clone(),
+            Some(relative) => data_dir.join(relative),
+            None => data_dir.join("master.key"),
+        }
+    }
+
+    /// Returns whether session cookies must carry `Secure` for the given operating mode.
+    #[must_use]
+    pub fn effective_cookie_secure(&self, mode: AppMode) -> bool {
+        self.cookie_secure.unwrap_or(mode == AppMode::Server)
     }
 }
 
@@ -172,10 +244,23 @@ pub struct OpenConfig {
     pub mode: AppMode,
     pub server: ServerConfig,
     pub storage: StorageConfig,
+    pub security: SecurityConfig,
     pub logging: LoggingConfig,
 }
 
 impl OpenConfig {
+    /// Constructs defaults using the provided [`EnvSource`] without touching host `SystemEnv`.
+    #[must_use]
+    pub fn default_for_env(env: &impl EnvSource) -> Self {
+        Self {
+            mode: AppMode::default(),
+            server: ServerConfig::default(),
+            storage: StorageConfig::default_for_env(env),
+            security: SecurityConfig::default(),
+            logging: LoggingConfig::default(),
+        }
+    }
+
     /// Validates all configuration invariants and security defaults.
     pub fn validate(&self) -> Result<(), ConfigError> {
         if self.mode == AppMode::Local && !self.server.bind.ip().is_loopback() {
@@ -233,6 +318,17 @@ impl OpenConfig {
             });
         }
 
+        if let Some(ref raw_db_path) = self.storage.database_path
+            && raw_db_path.as_os_str().is_empty()
+        {
+            return Err(ConfigError::InvalidValue {
+                field: "storage.database_path",
+                source_name: "config".to_owned(),
+                detail: "database_path cannot be empty; omit it to use <data_dir>/open.db"
+                    .to_owned(),
+            });
+        }
+
         let db_path = self.storage.resolved_database_path();
         if db_path.exists() && db_path.is_dir() {
             return Err(ConfigError::InvalidValue {
@@ -243,6 +339,82 @@ impl OpenConfig {
                     db_path.display()
                 ),
             });
+        }
+
+        if let Some(ref key_file) = self.security.master_key_file
+            && key_file.as_os_str().is_empty()
+        {
+            return Err(ConfigError::InvalidValue {
+                field: "security.master_key_file",
+                source_name: "config".to_owned(),
+                detail: "master_key_file cannot be empty; omit it to use <data_dir>/master.key"
+                    .to_owned(),
+            });
+        }
+
+        if !(MIN_SESSION_TTL_HOURS..=MAX_SESSION_TTL_HOURS)
+            .contains(&self.security.session_ttl_hours)
+        {
+            return Err(ConfigError::InvalidValue {
+                field: "security.session_ttl_hours",
+                source_name: "config".to_owned(),
+                detail: format!(
+                    "must be between {MIN_SESSION_TTL_HOURS} and {MAX_SESSION_TTL_HOURS}, got {}",
+                    self.security.session_ttl_hours
+                ),
+            });
+        }
+
+        if !(MIN_MAX_BODY_BYTES..=MAX_MAX_BODY_BYTES).contains(&self.security.max_body_bytes) {
+            return Err(ConfigError::InvalidValue {
+                field: "security.max_body_bytes",
+                source_name: "config".to_owned(),
+                detail: format!(
+                    "must be between {MIN_MAX_BODY_BYTES} and {MAX_MAX_BODY_BYTES}, got {}",
+                    self.security.max_body_bytes
+                ),
+            });
+        }
+
+        if !(MIN_REQUEST_TIMEOUT_SECS..=MAX_REQUEST_TIMEOUT_SECS)
+            .contains(&self.security.request_timeout_secs)
+        {
+            return Err(ConfigError::InvalidValue {
+                field: "security.request_timeout_secs",
+                source_name: "config".to_owned(),
+                detail: format!(
+                    "must be between {MIN_REQUEST_TIMEOUT_SECS} and {MAX_REQUEST_TIMEOUT_SECS}, got {}",
+                    self.security.request_timeout_secs
+                ),
+            });
+        }
+
+        if !(MIN_RATE_LIMIT_RPM..=MAX_RATE_LIMIT_RPM).contains(&self.security.rate_limit_rpm) {
+            return Err(ConfigError::InvalidValue {
+                field: "security.rate_limit_rpm",
+                source_name: "config".to_owned(),
+                detail: format!(
+                    "must be between {MIN_RATE_LIMIT_RPM} and {MAX_RATE_LIMIT_RPM}, got {}",
+                    self.security.rate_limit_rpm
+                ),
+            });
+        }
+
+        for origin in &self.security.allowed_origins {
+            if origin == "*" {
+                return Err(ConfigError::InvalidValue {
+                    field: "security.allowed_origins",
+                    source_name: "config".to_owned(),
+                    detail: "wildcard '*' is forbidden; specify explicit origin URLs (e.g. https://open.example.com)".to_owned(),
+                });
+            }
+            if !(origin.starts_with("http://") || origin.starts_with("https://")) {
+                return Err(ConfigError::InvalidValue {
+                    field: "security.allowed_origins",
+                    source_name: "config".to_owned(),
+                    detail: format!("origin '{origin}' must start with http:// or https://"),
+                });
+            }
         }
 
         Ok(())
@@ -306,7 +478,8 @@ impl ConfigLoader {
         env: &impl EnvSource,
         overrides: ConfigOverrides,
     ) -> Result<LoadedConfig, ConfigError> {
-        let mut config = OpenConfig::default();
+        // Resolve all defaults strictly through the injected EnvSource (Fixes Audit F-02).
+        let mut config = OpenConfig::default_for_env(env);
 
         // 1. Resolve optional config file path (CLI flag > OPEN_CONFIG > default OS config path if present).
         let (config_file, required) = if let Some(path) = explicit_config_path {
@@ -317,7 +490,7 @@ impl ConfigLoader {
         {
             (Some(PathBuf::from(env_path)), true)
         } else {
-            let candidate = default_config_file_path();
+            let candidate = default_config_file_path_from_env(env);
             if candidate.as_ref().is_some_and(|p| p.exists()) {
                 (candidate, false)
             } else {
@@ -379,6 +552,7 @@ struct PartialConfig {
     mode: Option<String>,
     server: Option<PartialServerConfig>,
     storage: Option<PartialStorageConfig>,
+    security: Option<PartialSecurityConfig>,
     logging: Option<PartialLoggingConfig>,
 }
 
@@ -396,6 +570,18 @@ struct PartialStorageConfig {
     database_path: Option<PathBuf>,
     max_connections: Option<u32>,
     busy_timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PartialSecurityConfig {
+    master_key_file: Option<PathBuf>,
+    session_ttl_hours: Option<u64>,
+    cookie_secure: Option<bool>,
+    max_body_bytes: Option<usize>,
+    request_timeout_secs: Option<u64>,
+    allowed_origins: Option<Vec<String>>,
+    rate_limit_rpm: Option<u32>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -441,6 +627,34 @@ fn apply_partial(
         }
         if let Some(busy_timeout_ms) = storage.busy_timeout_ms {
             config.storage.busy_timeout_ms = busy_timeout_ms;
+        }
+    }
+
+    if let Some(security) = partial.security {
+        if let Some(master_key_file) = security.master_key_file {
+            config.security.master_key_file = Some(master_key_file);
+        }
+        if let Some(ttl) = security.session_ttl_hours {
+            config.security.session_ttl_hours = ttl;
+        }
+        if let Some(cookie_secure) = security.cookie_secure {
+            config.security.cookie_secure = Some(cookie_secure);
+        }
+        if let Some(max_body_bytes) = security.max_body_bytes {
+            config.security.max_body_bytes = max_body_bytes;
+        }
+        if let Some(request_timeout_secs) = security.request_timeout_secs {
+            config.security.request_timeout_secs = request_timeout_secs;
+        }
+        if let Some(origins) = security.allowed_origins {
+            config.security.allowed_origins = origins
+                .into_iter()
+                .map(|o| o.trim().trim_end_matches('/').to_owned())
+                .filter(|o| !o.is_empty())
+                .collect();
+        }
+        if let Some(rate_limit_rpm) = security.rate_limit_rpm {
+            config.security.rate_limit_rpm = rate_limit_rpm;
         }
     }
 
@@ -520,6 +734,59 @@ fn apply_env(config: &mut OpenConfig, env: &impl EnvSource) -> Result<(), Config
             })?;
     }
 
+    if let Some(val) = non_empty(env.get("OPEN_MASTER_KEY_FILE")) {
+        config.security.master_key_file = Some(PathBuf::from(val));
+    }
+
+    if let Some(val) = non_empty(env.get("OPEN_SESSION_TTL_HOURS")) {
+        config.security.session_ttl_hours =
+            val.parse::<u64>().map_err(|_| ConfigError::InvalidValue {
+                field: "security.session_ttl_hours",
+                source_name: "env OPEN_SESSION_TTL_HOURS".to_owned(),
+                detail: format!("expected integer hours between 1 and 720, got '{val}'"),
+            })?;
+    }
+
+    if let Some(val) = non_empty(env.get("OPEN_COOKIE_SECURE")) {
+        config.security.cookie_secure = Some(parse_bool(&val, "OPEN_COOKIE_SECURE")?);
+    }
+
+    if let Some(val) = non_empty(env.get("OPEN_MAX_BODY_BYTES")) {
+        config.security.max_body_bytes =
+            val.parse::<usize>()
+                .map_err(|_| ConfigError::InvalidValue {
+                    field: "security.max_body_bytes",
+                    source_name: "env OPEN_MAX_BODY_BYTES".to_owned(),
+                    detail: format!("expected integer byte count, got '{val}'"),
+                })?;
+    }
+
+    if let Some(val) = non_empty(env.get("OPEN_REQUEST_TIMEOUT_SECS")) {
+        config.security.request_timeout_secs =
+            val.parse::<u64>().map_err(|_| ConfigError::InvalidValue {
+                field: "security.request_timeout_secs",
+                source_name: "env OPEN_REQUEST_TIMEOUT_SECS".to_owned(),
+                detail: format!("expected integer seconds, got '{val}'"),
+            })?;
+    }
+
+    if let Some(val) = non_empty(env.get("OPEN_ALLOWED_ORIGINS")) {
+        config.security.allowed_origins = val
+            .split(',')
+            .map(|item| item.trim().trim_end_matches('/').to_owned())
+            .filter(|item| !item.is_empty())
+            .collect();
+    }
+
+    if let Some(val) = non_empty(env.get("OPEN_RATE_LIMIT_RPM")) {
+        config.security.rate_limit_rpm =
+            val.parse::<u32>().map_err(|_| ConfigError::InvalidValue {
+                field: "security.rate_limit_rpm",
+                source_name: "env OPEN_RATE_LIMIT_RPM".to_owned(),
+                detail: format!("expected positive integer requests/minute, got '{val}'"),
+            })?;
+    }
+
     if let Some(val) = non_empty(env.get("OPEN_LOG_LEVEL")) {
         config.logging.level =
             val.parse::<LogLevel>()
@@ -541,6 +808,18 @@ fn apply_env(config: &mut OpenConfig, env: &impl EnvSource) -> Result<(), Config
     }
 
     Ok(())
+}
+
+fn parse_bool(raw: &str, env_name: &str) -> Result<bool, ConfigError> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "true" | "1" | "yes" => Ok(true),
+        "false" | "0" | "no" => Ok(false),
+        other => Err(ConfigError::InvalidValue {
+            field: "security.cookie_secure",
+            source_name: format!("env {env_name}"),
+            detail: format!("expected boolean (true/false), got '{other}'"),
+        }),
+    }
 }
 
 fn non_empty(val: Option<String>) -> Option<String> {
@@ -659,7 +938,7 @@ fn default_config_file_path_from_env(env: &impl EnvSource) -> Option<PathBuf> {
 mod tests {
     use std::io::Write;
 
-    use tempfile::NamedTempFile;
+    use tempfile::{NamedTempFile, TempDir};
 
     use super::*;
 
@@ -671,15 +950,57 @@ mod tests {
     fn default_config_uses_local_mode_and_loopback_8080() {
         let loaded = ConfigLoader::load(None, &empty_env(), ConfigOverrides::default());
         assert!(loaded.is_ok());
-        let cfg = loaded.map(|l| l.config);
-        assert!(cfg.is_ok());
-        if let Ok(cfg) = cfg {
+        if let Ok(loaded) = loaded {
+            let cfg = loaded.config;
             assert_eq!(cfg.mode, AppMode::Local);
             assert_eq!(cfg.server.bind, DEFAULT_BIND_ADDR);
+            assert_eq!(cfg.storage.data_dir, PathBuf::from(".open-data"));
             assert_eq!(cfg.storage.max_connections, DEFAULT_MAX_CONNECTIONS);
             assert_eq!(cfg.storage.busy_timeout_ms, DEFAULT_BUSY_TIMEOUT_MS);
             assert_eq!(cfg.logging.level, LogLevel::Info);
             assert_eq!(cfg.logging.format, LogFormat::Pretty);
+            assert!(!cfg.security.effective_cookie_secure(AppMode::Local));
+            assert!(cfg.security.effective_cookie_secure(AppMode::Server));
+        }
+    }
+
+    #[test]
+    fn config_loader_respects_injected_env_without_leaking_host_env() {
+        let tmp = TempDir::new().ok();
+        assert!(tmp.is_some());
+        let Some(tmp) = tmp else {
+            return;
+        };
+
+        let cfg_dir = tmp.path().join("xdg-config").join("open");
+        let mk_res = std::fs::create_dir_all(&cfg_dir);
+        assert!(mk_res.is_ok());
+        let cfg_file = cfg_dir.join("config.toml");
+        let write_res = std::fs::write(&cfg_file, "[logging]\nlevel = \"debug\"\n");
+        assert!(write_res.is_ok());
+
+        let mut env = MapEnv::default();
+        env.0.insert(
+            "XDG_CONFIG_HOME".to_owned(),
+            tmp.path().join("xdg-config").display().to_string(),
+        );
+        env.0.insert(
+            "XDG_DATA_HOME".to_owned(),
+            tmp.path().join("xdg-data").display().to_string(),
+        );
+
+        let loaded = ConfigLoader::load(None, &env, ConfigOverrides::default());
+        assert!(loaded.is_ok());
+        if let Ok(loaded) = loaded {
+            #[cfg(all(unix, not(target_os = "macos")))]
+            {
+                assert_eq!(loaded.config_file, Some(cfg_file));
+                assert_eq!(
+                    loaded.config.storage.data_dir,
+                    tmp.path().join("xdg-data").join("open")
+                );
+                assert_eq!(loaded.config.logging.level, LogLevel::Debug);
+            }
         }
     }
 
@@ -702,6 +1023,13 @@ data_dir = "/tmp/open-toml-data"
 max_connections = 12
 busy_timeout_ms = 3000
 
+[security]
+session_ttl_hours = 48
+max_body_bytes = 524288
+request_timeout_secs = 25
+rate_limit_rpm = 60
+allowed_origins = ["https://app.example.com/"]
+
 [logging]
 level = "debug"
 format = "json"
@@ -714,6 +1042,10 @@ format = "json"
         env.0
             .insert("OPEN_BIND".to_owned(), "127.0.0.1:9100".to_owned());
         env.0.insert("OPEN_LOG_LEVEL".to_owned(), "warn".to_owned());
+        env.0
+            .insert("OPEN_DATABASE_PATH".to_owned(), "custom.db".to_owned());
+        env.0
+            .insert("OPEN_COOKIE_SECURE".to_owned(), "false".to_owned());
 
         let overrides = ConfigOverrides {
             bind: Some("127.0.0.1:9200".to_owned()),
@@ -728,6 +1060,23 @@ format = "json"
             assert_eq!(loaded.config.server.bind.port(), 9200);
             assert_eq!(loaded.config.server.shutdown_timeout_secs, 20);
             assert_eq!(loaded.config.storage.max_connections, 12);
+            assert_eq!(
+                loaded.config.storage.resolved_database_path(),
+                PathBuf::from("/tmp/open-toml-data/custom.db")
+            );
+            assert_eq!(loaded.config.security.session_ttl_hours, 48);
+            assert_eq!(loaded.config.security.max_body_bytes, 524_288);
+            assert_eq!(loaded.config.security.rate_limit_rpm, 60);
+            assert_eq!(
+                loaded.config.security.allowed_origins,
+                vec!["https://app.example.com".to_owned()]
+            );
+            assert!(
+                !loaded
+                    .config
+                    .security
+                    .effective_cookie_secure(AppMode::Server)
+            );
             assert_eq!(loaded.config.logging.level, LogLevel::Warn);
             assert_eq!(loaded.config.logging.format, LogFormat::Json);
         }
@@ -756,6 +1105,40 @@ format = "json"
         if let Ok(loaded) = loaded {
             assert!(loaded.config.is_public_bind());
         }
+    }
+
+    #[test]
+    fn rejects_empty_database_path_in_toml() {
+        let mut file = NamedTempFile::new().ok();
+        assert!(file.is_some());
+        if let Some(ref mut f) = file {
+            let write_res = writeln!(f, "[storage]\ndatabase_path = \"\"");
+            assert!(write_res.is_ok());
+        }
+        let path = file.as_ref().map(NamedTempFile::path);
+        let err = ConfigLoader::load(path, &empty_env(), ConfigOverrides::default());
+        assert!(matches!(
+            err,
+            Err(ConfigError::InvalidValue {
+                field: "storage.database_path",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_wildcard_cors_origin() {
+        let mut env = MapEnv::default();
+        env.0
+            .insert("OPEN_ALLOWED_ORIGINS".to_owned(), "*".to_owned());
+        let err = ConfigLoader::load(None, &env, ConfigOverrides::default());
+        assert!(matches!(
+            err,
+            Err(ConfigError::InvalidValue {
+                field: "security.allowed_origins",
+                ..
+            })
+        ));
     }
 
     #[test]

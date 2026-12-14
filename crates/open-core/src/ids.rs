@@ -48,61 +48,68 @@ fn is_safe_request_id(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
-/// Strongly-typed workspace identifier (present from M1 so all schemas enforce tenant scope).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct WorkspaceId(String);
+macro_rules! define_prefixed_id {
+    ($(#[$meta:meta])* $name:ident, $prefix:literal) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(String);
 
-impl WorkspaceId {
-    #[must_use]
-    pub fn generate() -> Self {
-        Self(format!("ws_{}", Uuid::new_v4().simple()))
-    }
+        impl $name {
+            #[must_use]
+            pub fn generate() -> Self {
+                Self(format!("{}{}", $prefix, Uuid::new_v4().simple()))
+            }
 
-    #[must_use]
-    pub fn from_raw(id: impl Into<String>) -> Self {
-        Self(id.into())
-    }
+            #[must_use]
+            pub fn from_raw(id: impl Into<String>) -> Self {
+                Self(id.into())
+            }
 
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
+            #[must_use]
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+    };
 }
 
-impl fmt::Display for WorkspaceId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-/// Strongly-typed project identifier (isolates API keys, conversations, policies, and usage).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct ProjectId(String);
-
-impl ProjectId {
-    #[must_use]
-    pub fn generate() -> Self {
-        Self(format!("proj_{}", Uuid::new_v4().simple()))
-    }
-
-    #[must_use]
-    pub fn from_raw(id: impl Into<String>) -> Self {
-        Self(id.into())
-    }
-
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for ProjectId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+define_prefixed_id!(
+    /// Strongly-typed workspace identifier (tenant scope boundary).
+    WorkspaceId,
+    "ws_"
+);
+define_prefixed_id!(
+    /// Strongly-typed project identifier (isolates API keys, conversations, policies, and usage).
+    ProjectId,
+    "proj_"
+);
+define_prefixed_id!(
+    /// Strongly-typed user account identifier.
+    UserId,
+    "usr_"
+);
+define_prefixed_id!(
+    /// Strongly-typed dashboard session identifier (never the raw cookie token).
+    SessionId,
+    "ses_"
+);
+define_prefixed_id!(
+    /// Strongly-typed OPEN API key record identifier (never the secret).
+    ApiKeyId,
+    "key_"
+);
+define_prefixed_id!(
+    /// Strongly-typed audit log entry identifier.
+    AuditLogId,
+    "aud_"
+);
 
 #[cfg(test)]
 mod tests {
@@ -129,10 +136,12 @@ mod tests {
     }
 
     #[test]
-    fn workspace_and_project_ids_have_prefixes() {
-        let ws = WorkspaceId::generate();
-        let proj = ProjectId::generate();
-        assert!(ws.as_str().starts_with("ws_"));
-        assert!(proj.as_str().starts_with("proj_"));
+    fn prefixed_ids_have_expected_prefixes() {
+        assert!(WorkspaceId::generate().as_str().starts_with("ws_"));
+        assert!(ProjectId::generate().as_str().starts_with("proj_"));
+        assert!(UserId::generate().as_str().starts_with("usr_"));
+        assert!(SessionId::generate().as_str().starts_with("ses_"));
+        assert!(ApiKeyId::generate().as_str().starts_with("key_"));
+        assert!(AuditLogId::generate().as_str().starts_with("aud_"));
     }
 }

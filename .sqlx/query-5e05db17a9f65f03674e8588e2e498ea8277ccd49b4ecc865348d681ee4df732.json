@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO api_keys (id, workspace_id, project_id, created_by_user_id, name, lookup_id, secret_hash, scopes_json, expires_at, revoked_at, last_used_at, created_at)\n            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, NULL, ?10)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "5e05db17a9f65f03674e8588e2e498ea8277ccd49b4ecc865348d681ee4df732"
+}

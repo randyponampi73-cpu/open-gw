@@ -1,20 +1,31 @@
 use std::future::Future;
+use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{Extension, Request, State};
-use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::extract::{DefaultBodyLimit, Extension, Request, State};
+use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use open_config::OpenConfig;
 use open_core::{
     AppMode, BINARY_NAME, ErrorKind, HealthResponse, HealthStatus, OpenError, RequestId, VERSION,
 };
 use open_storage::Database;
 use time::OffsetDateTime;
 use tokio::net::TcpListener;
+use tower_http::sensitive_headers::{
+    SetSensitiveRequestHeadersLayer, SetSensitiveResponseHeadersLayer,
+};
+use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 use tracing::{error, info, warn};
+
+use crate::admin_api::build_api_routes;
+use crate::security_mw::{
+    SecurityPolicy, SlidingWindowLimiter, method_not_allowed_handler, security_guard_middleware,
+};
 
 /// HTTP header used to propagate request identifiers.
 pub const REQUEST_ID_HEADER: &str = "x-request-id";
@@ -24,24 +35,91 @@ pub const REQUEST_ID_HEADER: &str = "x-request-id";
 pub struct AppState {
     pub db: Database,
     pub mode: AppMode,
+    pub security: SecurityPolicy,
+    pub max_body_bytes: usize,
+    pub request_timeout: Duration,
 }
 
 impl AppState {
     #[must_use]
+    pub fn from_config(db: Database, config: &OpenConfig) -> Self {
+        let security = SecurityPolicy {
+            mode: config.mode,
+            allowed_origins: config.security.allowed_origins.clone(),
+            cookie_secure: config.security.effective_cookie_secure(config.mode),
+            session_ttl_hours: config.security.session_ttl_hours,
+            rate_limiter: SlidingWindowLimiter::new(config.security.rate_limit_rpm),
+        };
+        Self {
+            db,
+            mode: config.mode,
+            security,
+            max_body_bytes: config.security.max_body_bytes,
+            request_timeout: Duration::from_secs(config.security.request_timeout_secs),
+        }
+    }
+
+    #[must_use]
     pub fn new(db: Database, mode: AppMode) -> Self {
-        Self { db, mode }
+        let cfg = OpenConfig {
+            mode,
+            ..OpenConfig::default()
+        };
+        Self::from_config(db, &cfg)
     }
 }
 
-/// Builds the M1 Axum HTTP router with `/health`, `/ready`, request-id propagation,
-/// structured tracing, and standardized JSON error envelopes.
+/// Builds the Axum HTTP router with `/health`, `/ready`, `/admin/api/*`, `/v1/auth/whoami`,
+/// request-id propagation, Host/Origin/rate-limit/security-header guards, sensitive header redaction,
+/// body size limits, timeouts, and standardized JSON error envelopes (including 404 & 405).
 pub fn build_router(state: AppState) -> Router {
+    let sensitive_req_headers: Arc<[HeaderName]> = Arc::new([
+        header::AUTHORIZATION,
+        header::COOKIE,
+        HeaderName::from_static("x-csrf-token"),
+        HeaderName::from_static("x-api-key"),
+    ]);
+    let sensitive_resp_headers: Arc<[HeaderName]> = Arc::new([header::SET_COOKIE]);
+
+    let security_policy = state.security.clone();
+    let max_body_bytes = state.max_body_bytes;
+    let request_timeout = state.request_timeout;
+
     Router::new()
         .route("/health", get(health_handler))
         .route("/ready", get(ready_handler))
+        .merge(build_api_routes())
         .fallback(not_found_handler)
+        .method_not_allowed_fallback(method_not_allowed_handler)
+        .layer(DefaultBodyLimit::max(max_body_bytes))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            request_timeout,
+        ))
+        .layer(middleware::from_fn_with_state(
+            security_policy,
+            security_guard_middleware,
+        ))
+        .layer(TraceLayer::new_for_http().make_span_with(|req: &Request| {
+            let req_id = req
+                .extensions()
+                .get::<RequestId>()
+                .map_or("unknown", RequestId::as_str);
+            tracing::info_span!(
+                "http_request",
+                method = %req.method(),
+                uri = %req.uri().path(),
+                request_id = %req_id,
+            )
+        }))
+        .layer(SetSensitiveRequestHeadersLayer::from_shared(
+            sensitive_req_headers,
+        ))
+        .layer(SetSensitiveResponseHeadersLayer::from_shared(
+            sensitive_resp_headers,
+        ))
+        // Outermost middleware: attaches RequestId BEFORE TraceLayer and security guards execute (Fixes Audit F-06).
         .layer(middleware::from_fn(request_id_middleware))
-        .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
 
@@ -188,10 +266,12 @@ where
 }
 
 /// Resolves when the process receives `SIGINT` (Ctrl+C) or `SIGTERM` (Unix).
+/// On signal handler installation failure, pends rather than triggering premature shutdown (Fixes Audit F-06).
 pub async fn os_shutdown_signal() {
     let ctrl_c = async {
         if let Err(err) = tokio::signal::ctrl_c().await {
             error!(error = %err, "Failed to install Ctrl+C signal handler");
+            std::future::pending::<()>().await;
         }
     };
 

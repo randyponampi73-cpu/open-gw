@@ -24,10 +24,14 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Interactive or scripted first-time setup: initializes master key, SQLite DB, admin account, default workspace, and default project.
+    Setup(SetupArgs),
     /// Start the OPEN HTTP gateway server.
     Serve(ServeArgs),
-    /// Run diagnostic checks on configuration, storage, permissions, and network bind.
+    /// Run non-mutating diagnostic checks on configuration, storage, permissions, master key, and network bind.
     Doctor(DoctorArgs),
+    /// Manage OPEN API keys and master encryption key rotation.
+    Keys(KeysArgs),
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -41,6 +45,48 @@ impl From<CliMode> for AppMode {
         match value {
             CliMode::Local => Self::Local,
             CliMode::Server => Self::Server,
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+pub struct SetupArgs {
+    /// Operating mode to configure against (`local` or `server`).
+    #[arg(long, value_enum)]
+    pub mode: Option<CliMode>,
+
+    /// Directory where OPEN stores its SQLite database and 0600 master key file.
+    #[arg(long, value_name = "PATH")]
+    pub data_dir: Option<PathBuf>,
+
+    /// Initial administrator username (3..=64 ASCII chars).
+    #[arg(long, default_value = "admin")]
+    pub username: String,
+
+    /// Optional administrator email address.
+    #[arg(long)]
+    pub email: Option<String>,
+
+    /// Default workspace display name.
+    #[arg(long, default_value = "Default Workspace")]
+    pub workspace_name: String,
+
+    /// Default project display name.
+    #[arg(long, default_value = "Default Project")]
+    pub project_name: String,
+
+    /// Read the administrator password from stdin instead of prompting interactively (never pass passwords as CLI flags).
+    #[arg(long)]
+    pub password_stdin: bool,
+}
+
+impl SetupArgs {
+    #[must_use]
+    pub fn to_overrides(&self) -> ConfigOverrides {
+        ConfigOverrides {
+            mode: self.mode.map(AppMode::from),
+            bind: None,
+            data_dir: self.data_dir.clone(),
         }
     }
 }
@@ -99,4 +145,61 @@ impl DoctorArgs {
             data_dir: self.data_dir.clone(),
         }
     }
+}
+
+#[derive(Debug, Args)]
+pub struct KeysArgs {
+    /// Data directory override.
+    #[arg(long, global = true, value_name = "PATH")]
+    pub data_dir: Option<PathBuf>,
+
+    #[command(subcommand)]
+    pub command: KeysCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum KeysCommand {
+    /// Create a new OPEN API key (`sk-open-...`) for a project. The secret is shown ONCE.
+    Create {
+        /// Project slug or ID within the default workspace.
+        #[arg(long, default_value = "default")]
+        project: String,
+
+        /// Human-readable label for this API key.
+        #[arg(long)]
+        name: String,
+
+        /// Optional scopes (may be repeated; defaults to standard gateway scopes).
+        #[arg(long = "scope")]
+        scopes: Vec<String>,
+
+        /// Optional expiry in days from now.
+        #[arg(long)]
+        expires_days: Option<u64>,
+    },
+    /// List API keys for a project (never displays secrets or hashes).
+    List {
+        /// Project slug or ID within the default workspace.
+        #[arg(long, default_value = "default")]
+        project: String,
+    },
+    /// Revoke an existing API key by key ID or lookup ID.
+    Revoke {
+        /// Key ID (`key_...`) or lookup ID (16 hex chars).
+        key_id: String,
+
+        /// Confirm destructive revocation without interactive prompt.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Rotate the master encryption key and atomically re-encrypt all stored secrets.
+    RotateMaster {
+        /// Key version identifier for the new master key (e.g. `v2`).
+        #[arg(long)]
+        new_key_id: Option<String>,
+
+        /// Confirm master key rotation without interactive prompt.
+        #[arg(long)]
+        yes: bool,
+    },
 }

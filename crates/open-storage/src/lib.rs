@@ -1,7 +1,13 @@
-//! SQLite storage pool, migration runner, health checks, and integrity verification for OPEN.
+//! SQLite storage pool, migration runner, health/integrity checks, and repositories for OPEN.
 
 pub mod db;
 pub mod error;
+pub mod repos;
 
-pub use db::{Database, IntegrityReport, MIGRATOR};
+pub use db::{Database, IntegrityReport, MIGRATOR, ReadonlyDbInspection};
 pub use error::StorageError;
+pub use repos::{
+    ApiKeyRecord, AuditLogRecord, BootstrapParams, EncryptedSecretRecord, NewApiKey, NewAuditLog,
+    NewProject, NewSession, NewWorkspaceUser, ProjectRecord, SessionRecord, UserRecord,
+    WorkspaceMemberRecord, WorkspaceRecord,
+};

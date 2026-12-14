@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                UPDATE encrypted_secrets\n                SET key_id = ?2, ciphertext = ?3, updated_at = ?4\n                WHERE id = ?1\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "9eae2d8537de966a39cc092a05e1e8b414bb5d70c948ce8ef332575e6e7c27b8"
+}

@@ -4,31 +4,48 @@ members = [
     "apps/open-server",
     "crates/open-core",
     "crates/open-config",
+    "crates/open-security",
     "crates/open-storage",
+    "crates/open-identity",
+    "crates/open-auth",
 ]
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.94"
 license = "Apache-2.0"
 repository = "https://github.com/randyponampi73-cpu/open-gw"
 authors = ["OPEN Contributors"]
 
 [workspace.dependencies]
 # Internal crates
-open-core = { version = "0.1.0-alpha.1", path = "crates/open-core" }
-open-config = { version = "0.1.0-alpha.1", path = "crates/open-config" }
-open-storage = { version = "0.1.0-alpha.1", path = "crates/open-storage" }
+open-core = { version = "0.1.0-alpha.2", path = "crates/open-core" }
+open-config = { version = "0.1.0-alpha.2", path = "crates/open-config" }
+open-security = { version = "0.1.0-alpha.2", path = "crates/open-security" }
+open-storage = { version = "0.1.0-alpha.2", path = "crates/open-storage" }
+open-identity = { version = "0.1.0-alpha.2", path = "crates/open-identity" }
+open-auth = { version = "0.1.0-alpha.2", path = "crates/open-auth" }
 
 # Web & async runtime
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "matched-path"] }
-tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal", "net", "time"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "matched-path", "query"] }
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal", "net", "time", "fs"] }
 tower = { version = "0.5.3", features = ["util"] }
-tower-http = { version = "0.7.1", features = ["trace", "request-id", "util"] }
+tower-http = { version = "0.7.1", features = ["trace", "request-id", "sensitive-headers", "timeout", "util"] }
 
 # Storage
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "time"] }
+
+# Cryptography & security
+aes-gcm = { version = "0.11.1", features = ["getrandom", "zeroize"] }
+argon2 = { version = "0.6.0", features = ["password-hash", "getrandom", "zeroize"] }
+sha2 = "0.11.3"
+subtle = "2.6.1"
+zeroize = { version = "1.9.2", features = ["derive"] }
+base64 = "0.23.1"
+hex = "0.4.3"
+getrandom = "0.4.4"
+rpassword = "7.5.5"
 
 # CLI & configuration
 clap = { version = "4.6.10", features = ["derive", "env"] }

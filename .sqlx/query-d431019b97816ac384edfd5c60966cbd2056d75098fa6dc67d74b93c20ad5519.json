@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO encrypted_secrets (id, workspace_id, purpose, aad_context, key_id, ciphertext, created_at, updated_at)\n            VALUES (?1, ?2, 'system_canary', ?3, ?4, ?5, ?6, ?6)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "d431019b97816ac384edfd5c60966cbd2056d75098fa6dc67d74b93c20ad5519"
+}

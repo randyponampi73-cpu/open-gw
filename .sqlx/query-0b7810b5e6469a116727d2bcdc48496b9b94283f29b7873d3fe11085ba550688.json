@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT id, workspace_id, purpose, aad_context, key_id, ciphertext, created_at, updated_at\n            FROM encrypted_secrets\n            ORDER BY created_at ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "encrypted_secrets",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "workspace_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "encrypted_secrets",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "name": "purpose",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "encrypted_secrets",
+            "name": "purpose"
+          }
+        }
+      },
+      {
+        "name": "aad_context",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "encrypted_secrets",
+            "name": "aad_context"
+          }
+        }
+      },
+      {
+        "name": "key_id",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "encrypted_secrets",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "name": "ciphertext",
+        "ordinal": 5,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "encrypted_secrets",
+            "name": "ciphertext"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "encrypted_secrets",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "encrypted_secrets",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0b7810b5e6469a116727d2bcdc48496b9b94283f29b7873d3fe11085ba550688"
+}

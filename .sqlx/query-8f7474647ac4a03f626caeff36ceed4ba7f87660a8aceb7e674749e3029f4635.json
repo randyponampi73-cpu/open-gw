@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE sessions\n            SET revoked_at = ?2\n            WHERE id = ?1 AND revoked_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8f7474647ac4a03f626caeff36ceed4ba7f87660a8aceb7e674749e3029f4635"
+}

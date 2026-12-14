@@ -21,6 +21,16 @@ pub struct IntegrityReport {
     pub messages: Vec<String>,
 }
 
+/// Result of non-mutating read-only database inspection for `open-gw doctor` (Fixes Audit F-04).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadonlyDbInspection {
+    pub exists: bool,
+    pub health: Option<DatabaseHealth>,
+    pub integrity: Option<IntegrityReport>,
+    pub expected_migrations: u64,
+    pub admin_count: u64,
+}
+
 /// Managed SQLite connection pool and lifecycle handle.
 #[derive(Debug, Clone)]
 pub struct Database {
@@ -29,11 +39,11 @@ pub struct Database {
 }
 
 impl Database {
-    /// Initializes the parent directory if needed, opens a bounded SQLite pool with
+    /// Initializes the parent directory asynchronously if needed, opens a bounded SQLite pool with
     /// `foreign_keys = ON`, `WAL` journal mode, and `busy_timeout`, then runs pending migrations.
     pub async fn connect_and_migrate(config: &StorageConfig) -> Result<Self, StorageError> {
         let db_path = config.resolved_database_path();
-        ensure_parent_dir(&db_path)?;
+        ensure_parent_dir_async(&db_path).await?;
 
         let connect_options = SqliteConnectOptions::new()
             .filename(&db_path)
@@ -77,6 +87,70 @@ impl Database {
         );
 
         Ok(db)
+    }
+
+    /// Inspects an existing SQLite database in read-only mode without creating files or running
+    /// schema migrations (Fixes Audit F-04).
+    pub async fn inspect_readonly(
+        config: &StorageConfig,
+    ) -> Result<ReadonlyDbInspection, StorageError> {
+        let db_path = config.resolved_database_path();
+        let expected_migrations = u64::try_from(MIGRATOR.migrations.len()).unwrap_or(0);
+
+        if !tokio::fs::try_exists(&db_path).await.unwrap_or(false) {
+            return Ok(ReadonlyDbInspection {
+                exists: false,
+                health: None,
+                integrity: None,
+                expected_migrations,
+                admin_count: 0,
+            });
+        }
+
+        let connect_options = SqliteConnectOptions::new()
+            .filename(&db_path)
+            .create_if_missing(false)
+            .read_only(true)
+            .foreign_keys(true)
+            .busy_timeout(Duration::from_millis(config.busy_timeout_ms));
+
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(Duration::from_millis(config.busy_timeout_ms.max(1_000)))
+            .connect_with(connect_options)
+            .await
+            .map_err(|source| StorageError::Connect {
+                path: db_path.clone(),
+                source,
+            })?;
+
+        let db = Self {
+            pool,
+            path: db_path,
+        };
+
+        let health = db.health_check().await?;
+        let integrity = db.integrity_check().await?;
+
+        let admin_count = match sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1",
+        )
+        .fetch_one(&db.pool)
+        .await
+        {
+            Ok(count) => u64::try_from(count).unwrap_or(0),
+            Err(_) => 0,
+        };
+
+        db.close().await;
+
+        Ok(ReadonlyDbInspection {
+            exists: true,
+            health: Some(health),
+            integrity: Some(integrity),
+            expected_migrations,
+            admin_count,
+        })
     }
 
     /// Returns a reference to the underlying bounded SQLite connection pool.
@@ -155,11 +229,7 @@ impl Database {
 
     /// Upserts a key in `schema_meta` using compile-time checked SQLx metadata.
     pub async fn set_meta(&self, key: &str, value: &str) -> Result<(), StorageError> {
-        let now = time::OffsetDateTime::now_utc()
-            .format(&time::format_description::well_known::Rfc3339)
-            .map_err(|err| {
-                StorageError::Invariant(format!("failed to format UTC timestamp: {err}"))
-            })?;
+        let now = now_rfc3339()?;
         sqlx::query!(
             r#"
             INSERT INTO schema_meta (key, value, updated_at)
@@ -183,21 +253,29 @@ impl Database {
     }
 }
 
-fn ensure_parent_dir(db_path: &Path) -> Result<(), StorageError> {
+pub(crate) fn now_rfc3339() -> Result<String, StorageError> {
+    time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .map_err(|err| StorageError::Invariant(format!("failed to format UTC timestamp: {err}")))
+}
+
+async fn ensure_parent_dir_async(db_path: &Path) -> Result<(), StorageError> {
     if let Some(parent) = db_path.parent()
         && !parent.as_os_str().is_empty()
     {
-        let existed = parent.exists();
-        std::fs::create_dir_all(parent).map_err(|source| StorageError::CreateDir {
-            path: parent.to_path_buf(),
-            source,
-        })?;
+        let existed = tokio::fs::try_exists(parent).await.unwrap_or(false);
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|source| StorageError::CreateDir {
+                path: parent.to_path_buf(),
+                source,
+            })?;
 
         #[cfg(unix)]
         if !existed {
             use std::os::unix::fs::PermissionsExt;
             let perms = std::fs::Permissions::from_mode(0o700);
-            if let Err(err) = std::fs::set_permissions(parent, perms) {
+            if let Err(err) = tokio::fs::set_permissions(parent, perms).await {
                 tracing::warn!(
                     error = %err,
                     "Could not restrict newly created data directory permissions to 0700"
@@ -242,8 +320,8 @@ mod tests {
                 assert_eq!(health.status, HealthStatus::Ok);
                 assert_eq!(health.journal_mode, "wal");
                 assert!(health.foreign_keys);
-                assert_eq!(health.schema_version, "1");
-                assert!(health.applied_migrations >= 1);
+                assert_eq!(health.schema_version, "2");
+                assert!(health.applied_migrations >= 2);
             }
 
             let integrity = db.integrity_check().await;
@@ -257,6 +335,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn readonly_inspection_does_not_create_database() {
+        let tmp = TempDir::new().ok();
+        assert!(tmp.is_some());
+        let Some(tmp) = tmp else {
+            return;
+        };
+
+        let cfg = test_storage_config(&tmp.path().join("nonexistent-dir"));
+        let report = Database::inspect_readonly(&cfg).await;
+        assert!(report.is_ok());
+        if let Ok(report) = report {
+            assert!(!report.exists);
+            assert!(report.health.is_none());
+            assert!(!cfg.resolved_database_path().exists());
+        }
+    }
+
+    #[tokio::test]
     async fn repeated_startups_preserve_existing_data_without_corruption() {
         let tmp = TempDir::new().ok();
         assert!(tmp.is_some());
@@ -266,7 +362,6 @@ mod tests {
 
         let cfg = test_storage_config(tmp.path());
 
-        // First startup: initialize and persist a marker row.
         let first = Database::connect_and_migrate(&cfg).await;
         assert!(first.is_ok());
         if let Ok(db) = first {
@@ -275,7 +370,6 @@ mod tests {
             db.close().await;
         }
 
-        // Second startup: re-open and re-run migrator.
         let second = Database::connect_and_migrate(&cfg).await;
         assert!(second.is_ok());
         if let Ok(db) = second {

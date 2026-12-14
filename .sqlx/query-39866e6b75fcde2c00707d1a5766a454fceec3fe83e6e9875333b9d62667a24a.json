@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE api_keys\n            SET revoked_at = ?3\n            WHERE workspace_id = ?1\n              AND (id = ?2 OR lookup_id = ?2)\n              AND revoked_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "39866e6b75fcde2c00707d1a5766a454fceec3fe83e6e9875333b9d62667a24a"
+}

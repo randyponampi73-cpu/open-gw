@@ -1,10 +1,13 @@
-use std::net::TcpListener;
+use std::io::ErrorKind as IoErrorKind;
 use std::path::Path;
 
 use open_config::{ConfigLoader, ConfigOverrides, EnvSource, OpenConfig};
 use open_core::{AppMode, BINARY_NAME, HealthStatus, VERSION};
+use open_security::{SecurityError, check_key_file_permissions};
 use open_storage::Database;
 use serde::{Deserialize, Serialize};
+use tokio::net::TcpListener;
+use uuid::Uuid;
 
 /// Severity of an individual `open-gw doctor` diagnostic check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,7 +64,7 @@ impl DoctorReport {
     }
 }
 
-/// Executes all M1 diagnostic checks without exposing any secret values.
+/// Executes non-mutating diagnostic checks without exposing secret values (Fixes Audit F-04, F-05, F-07).
 pub async fn run_doctor(
     config_path: Option<&Path>,
     env: &impl EnvSource,
@@ -111,17 +114,19 @@ pub async fn run_doctor(
     // 2. Deployment posture check.
     checks.push(check_deployment_posture(config));
 
-    // 3. Data directory existence, writability, and permissions.
-    checks.push(check_data_dir(&config.storage.data_dir));
+    // 3. Data directory existence, writability, and Unix 0o077 permissions (async, non-creating).
+    checks.push(check_data_dir(&config.storage.data_dir).await);
 
-    // 4. SQLite connectivity, migrations, WAL, foreign keys, and integrity_check.
-    checks.push(check_sqlite(config).await);
+    // 4. Non-mutating read-only SQLite inspection & admin existence check.
+    let (sqlite_check, admin_check) = check_sqlite_and_admin(config).await;
+    checks.push(sqlite_check);
+    checks.push(admin_check);
 
-    // 5. Bind address availability check.
-    checks.push(check_bind_addr(config));
+    // 5. Async TCP bind check (reports AddrInUse as contextual warning rather than hard failure).
+    checks.push(check_bind_addr(config).await);
 
-    // 6. Master key presence check (name-only check; never prints values).
-    checks.push(check_master_key_presence(config, env));
+    // 6. Master key presence & 0600 file permission check (never prints secret values).
+    checks.push(check_master_key(config, env).await);
 
     let ok = !checks.iter().any(|c| c.status == CheckStatus::Fail);
 
@@ -152,7 +157,7 @@ fn check_deployment_posture(config: &OpenConfig) -> DoctorCheck {
             name: "security_posture".to_owned(),
             status: CheckStatus::Pass,
             message: format!(
-                "mode '{}' bound to loopback address {}",
+                "mode '{}' bound to loopback address {} (Local Mode Host/Origin guards active)",
                 config.mode, config.server.bind
             ),
             hint: None,
@@ -160,38 +165,33 @@ fn check_deployment_posture(config: &OpenConfig) -> DoctorCheck {
     }
 }
 
-fn check_data_dir(data_dir: &Path) -> DoctorCheck {
-    let existed = data_dir.exists();
-    if let Err(err) = std::fs::create_dir_all(data_dir) {
+async fn check_data_dir(data_dir: &Path) -> DoctorCheck {
+    let exists = tokio::fs::try_exists(data_dir).await.unwrap_or(false);
+    if !exists {
         return DoctorCheck {
             name: "data_dir".to_owned(),
-            status: CheckStatus::Fail,
+            status: CheckStatus::Warn,
             message: format!(
-                "cannot create or access data directory '{}': {err}",
+                "data directory '{}' does not exist yet (doctor does not mutate disk)",
                 data_dir.display()
             ),
             hint: Some(
-                "Ensure the parent directory exists and is writable by the current user, or specify --data-dir."
+                "Run `open-gw setup` to initialize the data directory, master key, and database."
                     .to_owned(),
             ),
         };
     }
 
-    #[cfg(unix)]
-    if !existed {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(data_dir, std::fs::Permissions::from_mode(0o700));
-    }
-
-    // Verify writability with a temporary probe file that is immediately deleted.
-    let probe_path = data_dir.join(format!(".open-doctor-probe-{}", std::process::id()));
-    match std::fs::OpenOptions::new()
+    // Verify writability with a collision-free UUID probe file that is immediately deleted (Fixes Audit F-04).
+    let probe_path = data_dir.join(format!(".open-doctor-probe-{}", Uuid::new_v4().simple()));
+    match tokio::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&probe_path)
+        .await
     {
         Ok(_) => {
-            let _ = std::fs::remove_file(&probe_path);
+            let _ = tokio::fs::remove_file(&probe_path).await;
         }
         Err(err) => {
             return DoctorCheck {
@@ -209,9 +209,10 @@ fn check_data_dir(data_dir: &Path) -> DoctorCheck {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = std::fs::metadata(data_dir) {
+        if let Ok(meta) = tokio::fs::metadata(data_dir).await {
             let mode = meta.permissions().mode() & 0o777;
-            if mode & 0o007 != 0 {
+            // Enforce owner-only (0o077 checks both group and world bits — Fixes Audit F-05).
+            if mode & 0o077 != 0 {
                 return DoctorCheck {
                     name: "data_dir".to_owned(),
                     status: CheckStatus::Warn,
@@ -233,100 +234,158 @@ fn check_data_dir(data_dir: &Path) -> DoctorCheck {
         name: "data_dir".to_owned(),
         status: CheckStatus::Pass,
         message: format!(
-            "data directory '{}' is ready and writable",
+            "data directory '{}' exists, is writable, and has owner-only permissions",
             data_dir.display()
         ),
         hint: None,
     }
 }
 
-async fn check_sqlite(config: &OpenConfig) -> DoctorCheck {
-    let db = match Database::connect_and_migrate(&config.storage).await {
-        Ok(db) => db,
+async fn check_sqlite_and_admin(config: &OpenConfig) -> (DoctorCheck, DoctorCheck) {
+    let inspection = match Database::inspect_readonly(&config.storage).await {
+        Ok(res) => res,
         Err(err) => {
-            return DoctorCheck {
-                name: "sqlite".to_owned(),
-                status: CheckStatus::Fail,
-                message: format!("SQLite initialization/migration failed: {err}"),
-                hint: Some(
-                    "Verify the database file is not corrupted and disk space is available."
+            return (
+                DoctorCheck {
+                    name: "sqlite".to_owned(),
+                    status: CheckStatus::Fail,
+                    message: format!("SQLite read-only inspection failed: {err}"),
+                    hint: Some(
+                        "Verify the database file is not corrupted and readable by this user."
+                            .to_owned(),
+                    ),
+                },
+                DoctorCheck {
+                    name: "admin_account".to_owned(),
+                    status: CheckStatus::Fail,
+                    message: "cannot verify administrator account because SQLite inspection failed"
                         .to_owned(),
+                    hint: None,
+                },
+            );
+        }
+    };
+
+    if !inspection.exists {
+        let admin_status = if config.mode == AppMode::Server {
+            CheckStatus::Fail
+        } else {
+            CheckStatus::Warn
+        };
+        return (
+            DoctorCheck {
+                name: "sqlite".to_owned(),
+                status: CheckStatus::Warn,
+                message: format!(
+                    "SQLite database '{}' has not been initialized yet",
+                    config.storage.resolved_database_path().display()
                 ),
-            };
+                hint: Some("Run `open-gw setup` to initialize the database and create an administrator.".to_owned()),
+            },
+            DoctorCheck {
+                name: "admin_account".to_owned(),
+                status: admin_status,
+                message: "no administrator account initialized yet".to_owned(),
+                hint: Some("Run `open-gw setup` to create an administrator account (no default password exists).".to_owned()),
+            },
+        );
+    }
+
+    let sqlite_check = match (inspection.health, inspection.integrity) {
+        (Some(health), Some(integrity)) => {
+            if !integrity.ok {
+                DoctorCheck {
+                    name: "sqlite".to_owned(),
+                    status: CheckStatus::Fail,
+                    message: format!(
+                        "SQLite integrity check reported errors: {}",
+                        integrity.messages.join("; ")
+                    ),
+                    hint: Some(
+                        "Restore the database from a verified backup before starting.".to_owned(),
+                    ),
+                }
+            } else if health.applied_migrations < inspection.expected_migrations {
+                DoctorCheck {
+                    name: "sqlite".to_owned(),
+                    status: CheckStatus::Warn,
+                    message: format!(
+                        "SQLite healthy (integrity=ok) but {} of {} migrations are applied",
+                        health.applied_migrations, inspection.expected_migrations
+                    ),
+                    hint: Some(
+                        "Start `open-gw serve` or run `open-gw setup` to apply pending migrations."
+                            .to_owned(),
+                    ),
+                }
+            } else if health.status != HealthStatus::Ok {
+                DoctorCheck {
+                    name: "sqlite".to_owned(),
+                    status: CheckStatus::Warn,
+                    message: format!(
+                        "SQLite connected (schema v{}, {} migrations) but journal_mode='{}', foreign_keys={}",
+                        health.schema_version,
+                        health.applied_migrations,
+                        health.journal_mode,
+                        health.foreign_keys
+                    ),
+                    hint: Some("Expected journal_mode='wal' and foreign_keys=true.".to_owned()),
+                }
+            } else {
+                DoctorCheck {
+                    name: "sqlite".to_owned(),
+                    status: CheckStatus::Pass,
+                    message: format!(
+                        "SQLite healthy (journal_mode={}, foreign_keys={}, schema_version={}, migrations={}/{}, integrity=ok)",
+                        health.journal_mode,
+                        health.foreign_keys,
+                        health.schema_version,
+                        health.applied_migrations,
+                        inspection.expected_migrations
+                    ),
+                    hint: None,
+                }
+            }
         }
-    };
-
-    let health = match db.health_check().await {
-        Ok(h) => h,
-        Err(err) => {
-            db.close().await;
-            return DoctorCheck {
-                name: "sqlite".to_owned(),
-                status: CheckStatus::Fail,
-                message: format!("SQLite health check failed: {err}"),
-                hint: None,
-            };
-        }
-    };
-
-    let integrity = match db.integrity_check().await {
-        Ok(report) => report,
-        Err(err) => {
-            db.close().await;
-            return DoctorCheck {
-                name: "sqlite".to_owned(),
-                status: CheckStatus::Fail,
-                message: format!("SQLite PRAGMA integrity_check failed: {err}"),
-                hint: None,
-            };
-        }
-    };
-
-    db.close().await;
-
-    if !integrity.ok {
-        return DoctorCheck {
+        _ => DoctorCheck {
             name: "sqlite".to_owned(),
             status: CheckStatus::Fail,
-            message: format!(
-                "SQLite integrity check reported errors: {}",
-                integrity.messages.join("; ")
-            ),
-            hint: Some("Restore the database from a verified backup before starting.".to_owned()),
-        };
-    }
+            message: "incomplete SQLite inspection response".to_owned(),
+            hint: None,
+        },
+    };
 
-    if health.status != HealthStatus::Ok {
-        return DoctorCheck {
-            name: "sqlite".to_owned(),
+    let admin_check = if inspection.admin_count > 0 {
+        DoctorCheck {
+            name: "admin_account".to_owned(),
+            status: CheckStatus::Pass,
+            message: format!(
+                "{} active administrator account(s) configured",
+                inspection.admin_count
+            ),
+            hint: None,
+        }
+    } else if config.mode == AppMode::Server {
+        DoctorCheck {
+            name: "admin_account".to_owned(),
+            status: CheckStatus::Fail,
+            message: "no active administrator account found (mandatory in Server Mode)".to_owned(),
+            hint: Some("Run `open-gw setup` before starting Server Mode.".to_owned()),
+        }
+    } else {
+        DoctorCheck {
+            name: "admin_account".to_owned(),
             status: CheckStatus::Warn,
-            message: format!(
-                "SQLite connected (schema v{}, {} migrations) but journal_mode='{}', foreign_keys={}",
-                health.schema_version,
-                health.applied_migrations,
-                health.journal_mode,
-                health.foreign_keys
-            ),
-            hint: Some("Expected journal_mode='wal' and foreign_keys=true.".to_owned()),
-        };
-    }
+            message: "no active administrator account found yet".to_owned(),
+            hint: Some("Run `open-gw setup` to create an administrator, default workspace, and default project.".to_owned()),
+        }
+    };
 
-    DoctorCheck {
-        name: "sqlite".to_owned(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "SQLite healthy (journal_mode={}, foreign_keys={}, schema_version={}, migrations={}, integrity=ok)",
-            health.journal_mode,
-            health.foreign_keys,
-            health.schema_version,
-            health.applied_migrations
-        ),
-        hint: None,
-    }
+    (sqlite_check, admin_check)
 }
 
-fn check_bind_addr(config: &OpenConfig) -> DoctorCheck {
-    match TcpListener::bind(config.server.bind) {
+async fn check_bind_addr(config: &OpenConfig) -> DoctorCheck {
+    match TcpListener::bind(config.server.bind).await {
         Ok(listener) => {
             let local_addr = listener
                 .local_addr()
@@ -339,46 +398,99 @@ fn check_bind_addr(config: &OpenConfig) -> DoctorCheck {
                 hint: None,
             }
         }
+        Err(err) if err.kind() == IoErrorKind::AddrInUse => DoctorCheck {
+            name: "network_bind".to_owned(),
+            status: CheckStatus::Warn,
+            message: format!("address {} is already in use", config.server.bind),
+            hint: Some(
+                "Expected if `open-gw serve` is already running on this address; otherwise choose another port with --bind / OPEN_BIND."
+                    .to_owned(),
+            ),
+        },
         Err(err) => DoctorCheck {
             name: "network_bind".to_owned(),
             status: CheckStatus::Fail,
             message: format!("cannot bind to {}: {err}", config.server.bind),
             hint: Some(
-                "Stop the conflicting process or specify another port with --bind / OPEN_BIND."
+                "Verify network interface configuration or specify another address with --bind / OPEN_BIND."
                     .to_owned(),
             ),
         },
     }
 }
 
-fn check_master_key_presence(config: &OpenConfig, env: &impl EnvSource) -> DoctorCheck {
+async fn check_master_key(config: &OpenConfig, env: &impl EnvSource) -> DoctorCheck {
     let has_env_key = env
         .get("OPEN_MASTER_KEY")
         .is_some_and(|val| !val.trim().is_empty());
 
     if has_env_key {
-        DoctorCheck {
+        return DoctorCheck {
             name: "master_key".to_owned(),
             status: CheckStatus::Pass,
             message: "OPEN_MASTER_KEY is configured in environment (value redacted)".to_owned(),
             hint: None,
+        };
+    }
+
+    let key_file = config
+        .security
+        .resolved_master_key_file(&config.storage.data_dir);
+    let key_file_exists = tokio::fs::try_exists(&key_file).await.unwrap_or(false);
+
+    if key_file_exists {
+        match check_key_file_permissions(&key_file) {
+            Ok(()) => DoctorCheck {
+                name: "master_key".to_owned(),
+                status: CheckStatus::Pass,
+                message: format!(
+                    "master key file '{}' exists with owner-only (0600) permissions",
+                    key_file.display()
+                ),
+                hint: None,
+            },
+            Err(SecurityError::InsecureKeyFilePermissions { mode, .. }) => DoctorCheck {
+                name: "master_key".to_owned(),
+                status: CheckStatus::Fail,
+                message: format!(
+                    "master key file '{}' has insecure permissions {:04o}",
+                    key_file.display(),
+                    mode
+                ),
+                hint: Some(format!(
+                    "Run `chmod 600 {}` immediately.",
+                    key_file.display()
+                )),
+            },
+            Err(err) => DoctorCheck {
+                name: "master_key".to_owned(),
+                status: CheckStatus::Fail,
+                message: format!("master key file check failed: {err}"),
+                hint: None,
+            },
         }
     } else if config.mode == AppMode::Server {
         DoctorCheck {
             name: "master_key".to_owned(),
-            status: CheckStatus::Warn,
-            message: "OPEN_MASTER_KEY is not set; required for secret encryption in Server Mode (enforced starting M2)".to_owned(),
+            status: CheckStatus::Fail,
+            message: format!(
+                "master key missing in Server Mode (neither OPEN_MASTER_KEY nor '{}' exists)",
+                key_file.display()
+            ),
             hint: Some(
-                "Configure OPEN_MASTER_KEY or a 0600 master key file before enabling provider credentials."
+                "Set OPEN_MASTER_KEY or run `open-gw setup` to create a 0600 master key file."
                     .to_owned(),
             ),
         }
     } else {
         DoctorCheck {
             name: "master_key".to_owned(),
-            status: CheckStatus::Pass,
-            message: "OPEN_MASTER_KEY not configured yet (optional in M1 Local Mode; required once secret storage is enabled in M2)".to_owned(),
-            hint: None,
+            status: CheckStatus::Warn,
+            message: format!(
+                "no master key configured yet (expected OPEN_MASTER_KEY or '{}')",
+                key_file.display()
+            ),
+            hint: Some("Run `open-gw setup` to generate a 0600 master key file.".to_owned()),
         }
     }
 }
