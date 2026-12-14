@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                INSERT INTO usage_events (\n                    id, request_record_id, workspace_id, project_id, api_key_id,\n                    provider_id, model_id, usage_status,\n                    prompt_tokens, completion_tokens, total_tokens, created_at\n                )\n                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 12
+    },
+    "nullable": []
+  },
+  "hash": "afcf29310006a288e6c136004c7811b0848a50c84a450353a12156364c50ab5e"
+}

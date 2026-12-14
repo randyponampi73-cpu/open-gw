@@ -8,8 +8,9 @@ pub use db::{Database, IntegrityReport, MIGRATOR, ReadonlyDbInspection};
 pub use error::StorageError;
 pub use repos::{
     ApiKeyRecord, AuditLogRecord, BootstrapParams, EncryptedSecretRecord, NewApiKey, NewAuditLog,
-    NewOAuthState, NewProject, NewSession, NewWorkspaceUser, OAuthStateRecord, ProjectRecord,
-    ProviderCatalogRecord, ProviderConnectionRecord, ProviderModelRecord, RotatedConnectionSecret,
+    NewOAuthState, NewProject, NewRequestAttempt, NewRequestLog, NewSession, NewUsageEvent,
+    NewWorkspaceUser, OAuthStateRecord, ProjectRecord, ProviderCatalogRecord,
+    ProviderConnectionRecord, ProviderModelRecord, RequestLogRecord, RotatedConnectionSecret,
     SessionRecord, UpsertProviderCatalog, UpsertProviderConnection, UpsertProviderModel,
-    UserRecord, WorkspaceMemberRecord, WorkspaceRecord,
+    UsageBreakdownRow, UsageSummaryRow, UserRecord, WorkspaceMemberRecord, WorkspaceRecord,
 };

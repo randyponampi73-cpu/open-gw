@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO requests (\n                id, request_id, workspace_id, project_id, api_key_id, conversation_id,\n                requested_model, resolved_provider_id, resolved_model_id, stream,\n                status, error_code, http_status, duration_ms, created_at\n            )\n            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 15
+    },
+    "nullable": []
+  },
+  "hash": "cfd358f3a2707efa5d8f5a4f56d9959b0117d43989b28dcc0dac011839c03669"
+}

@@ -11,18 +11,18 @@
 - **CLI Binary:** `open-gw` (named `open-gw` to avoid colliding with OS `open` commands)
 - **License:** Apache-2.0
 
-## Current Status — Milestone 3 (Provider Engine)
+## Current Status — Milestone 4 (Gateway)
 
 Completed milestones:
 - **M1 — Foundation:** Cargo workspace, layered config, SQLite WAL + embedded migrations, `/health`, `/ready`, `open-gw doctor`, graceful shutdown.
 - **M2 — Identity & Security:** `open-security`, `open-identity`, `open-auth`, `open-gw setup`, Argon2id admin, `HttpOnly` sessions + CSRF, `sk-open-...` API keys, RBAC & tenant isolation, AES-256-GCM master key encryption + rotation, Local Mode Host/Origin guards, rate/body/timeout limits, `audit_logs`.
-- **M3 — Provider Engine:**
-  - `open-provider`: `ProviderManifest` (enforcing `docs_url` + `verified_at` for `SUPPORTED`), built-in provider catalog (real adapters honestly disabled as `UNVERIFIED` until verified against official docs), isolated `ProviderAdapter` trait, canonical message schema, Model & Capability Registry (`SUPPORTED`/`UNSUPPORTED`/`UNKNOWN`), and outbound SSRF protection.
-  - `open-oauth`: Encrypted BYO API key connections, OAuth 2.0 + PKCE (S256) framework with atomic single-use `oauth_states` replay protection, exact redirect URI enforcement, token refresh, and revoke/disconnect.
-  - `tests/mock-providers`: Test-only deterministic mock provider covering all 11 PRD Section 16 scenarios (never linked into the production `open-gw` binary).
-  - Admin Provider APIs (`/admin/api/providers/*`, `/oauth/{provider_id}/callback`) and CLI commands (`open-gw providers list|test`, `open-gw models list`).
+- **M3 — Provider Engine:** `open-provider` (`ProviderManifest`, honest built-in catalog, `ProviderAdapter`, canonical message schema, capability matching, SSRF guard), `open-oauth` (PKCE S256 + atomic single-use `oauth_states` + encrypted BYO keys), test-only `tests/mock-providers`, `/admin/api/providers/*`, `/oauth/{provider_id}/callback`, `open-gw providers|models`.
+- **M4 — Gateway:**
+  - `open-api`: OpenAI-compatible DTOs, validation, multimodal canonical mapping, `open-auto` alias, and SSE chunk conversion (`UNKNOWN` token counts never reported as `0`).
+  - `open-usage`: Atomic request logging (`requests`), provider attempt tracking (`request_attempts`), and project-scoped usage aggregation (`usage_events`) without logging prompts/responses.
+  - Gateway endpoints (strictly OPEN API key authenticated, never session cookies): `GET /v1/models`, `POST /v1/chat/completions` (non-streaming & SSE streaming with pre-first-byte error mapping and mid-stream `event: error` without `[DONE]`), `GET /v1/usage`, `GET /v1/usage/providers`, `GET /v1/usage/models`, `GET /v1/usage/requests`.
 
-> Note: Gateway inference endpoints (`/v1/models`, `/v1/chat/completions`, SSE), Conversation Engine, Routing & Fallback, and Leptos Dashboard are scheduled for M4–M7 per PRD v2.0.
+> Note: Conversation Engine (M5), Routing Policies & Fallback/Cooldown/Idempotency (M6), and Leptos Dashboard (M7) are scheduled next per PRD v2.0.
 
 ## Quick Start
 

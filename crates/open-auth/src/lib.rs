@@ -16,7 +16,12 @@ use thiserror::Error;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
-pub const DEFAULT_API_KEY_SCOPES: &[&str] = &["gateway:chat", "models:read", "conversations:rw"];
+pub const DEFAULT_API_KEY_SCOPES: &[&str] = &[
+    "gateway:chat",
+    "models:read",
+    "conversations:rw",
+    "usage:read",
+];
 
 #[derive(Debug, Error)]
 pub enum AuthError {

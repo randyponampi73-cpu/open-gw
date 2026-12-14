@@ -1109,8 +1109,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
+name = "open-api"
+version = "0.1.0-alpha.4"
+dependencies = [
+ "open-core",
+ "open-provider",
+ "serde",
+ "serde_json",
+ "time",
+ "uuid",
+]
+
+[[package]]
 name = "open-auth"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "open-config",
  "open-core",
@@ -1128,7 +1140,7 @@ dependencies = [
 
 [[package]]
 name = "open-config"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "open-core",
  "serde",
@@ -1139,7 +1151,7 @@ dependencies = [
 
 [[package]]
 name = "open-core"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -1150,7 +1162,7 @@ dependencies = [
 
 [[package]]
 name = "open-identity"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "open-config",
  "open-core",
@@ -1165,7 +1177,7 @@ dependencies = [
 
 [[package]]
 name = "open-mock-providers"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "futures-util",
  "open-provider",
@@ -1175,7 +1187,7 @@ dependencies = [
 
 [[package]]
 name = "open-oauth"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "base64 0.23.1",
  "getrandom",
@@ -1200,7 +1212,7 @@ dependencies = [
 
 [[package]]
 name = "open-provider"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "futures-core",
  "open-core",
@@ -1212,7 +1224,7 @@ dependencies = [
 
 [[package]]
 name = "open-security"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -1229,11 +1241,13 @@ dependencies = [
 
 [[package]]
 name = "open-server"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "axum",
  "clap",
+ "futures-util",
  "http-body-util",
+ "open-api",
  "open-auth",
  "open-config",
  "open-core",
@@ -1243,6 +1257,7 @@ dependencies = [
  "open-provider",
  "open-security",
  "open-storage",
+ "open-usage",
  "rpassword",
  "serde",
  "serde_json",
@@ -1259,7 +1274,7 @@ dependencies = [
 
 [[package]]
 name = "open-storage"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "open-config",
  "open-core",
@@ -1270,6 +1285,22 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "open-usage"
+version = "0.1.0-alpha.4"
+dependencies = [
+ "open-config",
+ "open-core",
+ "open-identity",
+ "open-provider",
+ "open-security",
+ "open-storage",
+ "serde",
+ "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

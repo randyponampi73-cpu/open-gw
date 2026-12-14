@@ -25,6 +25,7 @@ use tower_http::trace::TraceLayer;
 use tracing::{error, info, warn};
 
 use crate::admin_api::build_api_routes;
+use crate::gateway_api::build_gateway_routes;
 use crate::provider_api::build_provider_routes;
 use crate::security_mw::{
     SecurityPolicy, SlidingWindowLimiter, method_not_allowed_handler, security_guard_middleware,
@@ -112,6 +113,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/ready", get(ready_handler))
         .merge(build_api_routes())
         .merge(build_provider_routes())
+        .merge(build_gateway_routes())
         .fallback(not_found_handler)
         .method_not_allowed_fallback(method_not_allowed_handler)
         .layer(DefaultBodyLimit::max(max_body_bytes))

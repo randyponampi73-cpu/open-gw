@@ -174,9 +174,17 @@ pub fn attach_security_headers(mut response: Response) -> Response {
         HeaderName::from_static("referrer-policy"),
         HeaderValue::from_static("no-referrer"),
     );
+    let is_sse = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|ct| ct.starts_with("text/event-stream"));
     headers.insert(
         HeaderName::from_static("cache-control"),
-        HeaderValue::from_static("no-store"),
+        if is_sse {
+            HeaderValue::from_static("no-cache, no-store")
+        } else {
+            HeaderValue::from_static("no-store")
+        },
     );
     response
 }

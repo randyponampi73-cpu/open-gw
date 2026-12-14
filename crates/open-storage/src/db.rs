@@ -320,8 +320,8 @@ mod tests {
                 assert_eq!(health.status, HealthStatus::Ok);
                 assert_eq!(health.journal_mode, "wal");
                 assert!(health.foreign_keys);
-                assert_eq!(health.schema_version, "3");
-                assert!(health.applied_migrations >= 3);
+                assert_eq!(health.schema_version, "4");
+                assert!(health.applied_migrations >= 4);
             }
 
             let integrity = db.integrity_check().await;

@@ -1,0 +1,75 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT\n                model_id AS key,\n                COUNT(*) AS event_count,\n                COALESCE(SUM(CASE WHEN usage_status = 'reported' THEN 1 ELSE 0 END), 0) AS reported_events,\n                COALESCE(SUM(CASE WHEN usage_status = 'estimated' THEN 1 ELSE 0 END), 0) AS estimated_events,\n                COALESCE(SUM(CASE WHEN usage_status = 'unknown' THEN 1 ELSE 0 END), 0) AS unknown_events,\n                SUM(prompt_tokens) AS prompt_tokens,\n                SUM(completion_tokens) AS completion_tokens,\n                SUM(total_tokens) AS total_tokens\n            FROM usage_events\n            WHERE workspace_id = ?1 AND project_id = ?2\n            GROUP BY model_id\n            ORDER BY event_count DESC, model_id ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usage_events",
+            "name": "model_id"
+          }
+        }
+      },
+      {
+        "name": "event_count",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "reported_events",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "estimated_events",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "unknown_events",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "prompt_tokens",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "completion_tokens",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "total_tokens",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "bdafb921b6fb99e44a3feb53488cd97c7f8e281a7ebe0c98ecf0906cfee3c952"
+}

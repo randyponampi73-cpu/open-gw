@@ -1,0 +1,194 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT id, request_id, workspace_id, project_id, api_key_id, conversation_id,\n                   requested_model, resolved_provider_id, resolved_model_id, stream,\n                   status, error_code, http_status, duration_ms, created_at\n            FROM requests\n            WHERE workspace_id = ?1 AND project_id = ?2\n            ORDER BY created_at DESC\n            LIMIT ?3 OFFSET ?4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "request_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "name": "workspace_id",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "name": "project_id",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "name": "api_key_id",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "api_key_id"
+          }
+        }
+      },
+      {
+        "name": "conversation_id",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "conversation_id"
+          }
+        }
+      },
+      {
+        "name": "requested_model",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "requested_model"
+          }
+        }
+      },
+      {
+        "name": "resolved_provider_id",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "resolved_provider_id"
+          }
+        }
+      },
+      {
+        "name": "resolved_model_id",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "resolved_model_id"
+          }
+        }
+      },
+      {
+        "name": "stream",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "stream"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "error_code",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "error_code"
+          }
+        }
+      },
+      {
+        "name": "http_status",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "http_status"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e6261a51069e43f718dad835492338d7424c95f9f2d1f5a53143d47500d21aa6"
+}

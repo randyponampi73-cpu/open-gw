@@ -1,0 +1,56 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT\n                COALESCE(SUM(CASE WHEN usage_status = 'reported' THEN 1 ELSE 0 END), 0) AS reported_events,\n                COALESCE(SUM(CASE WHEN usage_status = 'estimated' THEN 1 ELSE 0 END), 0) AS estimated_events,\n                COALESCE(SUM(CASE WHEN usage_status = 'unknown' THEN 1 ELSE 0 END), 0) AS unknown_events,\n                SUM(prompt_tokens) AS prompt_tokens,\n                SUM(completion_tokens) AS completion_tokens,\n                SUM(total_tokens) AS total_tokens\n            FROM usage_events\n            WHERE workspace_id = ?1 AND project_id = ?2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "reported_events",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "estimated_events",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "unknown_events",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "prompt_tokens",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "completion_tokens",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "total_tokens",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "225d0cebbabf0abb7183e942f9c90ee7e84a1d9c064505bc01de4dafe65b827b"
+}

@@ -125,6 +125,21 @@ define_prefixed_id!(
     OAuthStateId,
     "ost_"
 );
+define_prefixed_id!(
+    /// Strongly-typed persisted gateway request record identifier.
+    RequestRecordId,
+    "req_"
+);
+define_prefixed_id!(
+    /// Strongly-typed provider execution attempt identifier.
+    RequestAttemptId,
+    "att_"
+);
+define_prefixed_id!(
+    /// Strongly-typed usage event record identifier.
+    UsageEventId,
+    "usg_"
+);
 
 #[cfg(test)]
 mod tests {

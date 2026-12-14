@@ -87,6 +87,14 @@ cargo run --bin open-gw -- models list --provider <PROVIDER_ID>
 
 > Built-in real provider adapters start as `unverified` / `disabled` until formally verified against official provider documentation. Deterministic mock providers live strictly in `tests/mock-providers` and are never linked into the production `open-gw` binary.
 
+### 6. Gateway Endpoints (`/v1/*`)
+
+All `/v1/*` endpoints require an OPEN API key (`Authorization: Bearer sk-open-...`) and strictly reject dashboard session cookies:
+
+- `GET /v1/models` (scope `models:read`) — lists enabled, available models from connected verified providers in the API key's workspace (plus `open-auto` when at least one model is available).
+- `POST /v1/chat/completions` (scope `gateway:chat`) — OpenAI-compatible non-streaming and SSE (`"stream": true`) completions with capability validation, normalized JSON `ErrorEnvelope`, and mid-stream `event: error` termination without `[DONE]`.
+- `GET /v1/usage`, `GET /v1/usage/providers`, `GET /v1/usage/models`, `GET /v1/usage/requests` (scope `usage:read`) — project-scoped usage summary, breakdowns, and metadata-only request logs (prompts and response bodies are never logged by default; `UNKNOWN` token counts are returned as `null`, never `0`).
+
 ## Configuration
 
 Precedence order (highest wins):

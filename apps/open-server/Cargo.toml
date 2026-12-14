@@ -18,6 +18,8 @@ workspace = true
 [dependencies]
 axum.workspace = true
 clap.workspace = true
+futures-util.workspace = true
+open-api.workspace = true
 open-auth.workspace = true
 open-config.workspace = true
 open-core.workspace = true
@@ -26,6 +28,7 @@ open-oauth.workspace = true
 open-provider.workspace = true
 open-security.workspace = true
 open-storage.workspace = true
+open-usage.workspace = true
 rpassword.workspace = true
 serde.workspace = true
 serde_json.workspace = true
