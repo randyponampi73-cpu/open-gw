@@ -7,8 +7,9 @@ pub mod types;
 
 pub use error::{ErrorEnvelope, ErrorKind, OpenError, PublicError};
 pub use ids::{
-    ApiKeyId, AuditLogId, OAuthStateId, ProjectId, ProviderConnectionId, ProviderModelId,
-    RequestAttemptId, RequestId, RequestRecordId, SessionId, UsageEventId, UserId, WorkspaceId,
+    ApiKeyId, AuditLogId, ConversationId, MessageId, OAuthStateId, ProjectId, ProviderConnectionId,
+    ProviderModelId, RequestAttemptId, RequestId, RequestRecordId, RoutingPolicyId, SessionId,
+    UsageEventId, UserId, WorkspaceId,
 };
 pub use rbac::{ActorType, AuditOutcome, Permission, UserRole, WorkspaceRole};
 pub use types::{AppMode, DatabaseHealth, HealthResponse, HealthStatus};

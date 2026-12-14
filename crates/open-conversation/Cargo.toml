@@ -1,0 +1,27 @@
+[package]
+name = "open-conversation"
+description = "Project-scoped shared conversation storage, canonical messages, and deterministic context builder for OPEN"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+open-core.workspace = true
+open-provider.workspace = true
+open-storage.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+open-config.workspace = true
+open-identity.workspace = true
+open-security.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

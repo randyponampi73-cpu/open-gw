@@ -166,7 +166,7 @@ async fn connect_provider_handler(
         return auth_error_response(err, &request_id);
     }
 
-    let Some(ref keyring) = state.keyring else {
+    let Some(keyring) = state.current_keyring() else {
         return missing_master_key_response(&request_id);
     };
 
@@ -174,7 +174,7 @@ async fn connect_provider_handler(
     match ProviderConnectionService::connect_byo_api_key(
         &state.db,
         &state.registry,
-        keyring,
+        &keyring,
         &principal.default_workspace_id,
         Some(&principal.user.id),
         &provider_id,
@@ -215,14 +215,14 @@ async fn disconnect_provider_handler(
         return auth_error_response(err, &request_id);
     }
 
-    let Some(ref keyring) = state.keyring else {
+    let Some(keyring) = state.current_keyring() else {
         return missing_master_key_response(&request_id);
     };
 
     match ProviderConnectionService::disconnect_provider(
         &state.db,
         &state.registry,
-        keyring,
+        &keyring,
         &principal.default_workspace_id,
         &provider_id,
         Some(&principal.user.id),
@@ -261,14 +261,14 @@ async fn test_provider_handler(
         return auth_error_response(err, &request_id);
     }
 
-    let Some(ref keyring) = state.keyring else {
+    let Some(keyring) = state.current_keyring() else {
         return missing_master_key_response(&request_id);
     };
 
     match ProviderConnectionService::test_connection(
         &state.db,
         &state.registry,
-        keyring,
+        &keyring,
         &principal.default_workspace_id,
         &provider_id,
     )
@@ -341,7 +341,7 @@ async fn start_oauth_handler(
         return auth_error_response(err, &request_id);
     }
 
-    let Some(ref keyring) = state.keyring else {
+    let Some(keyring) = state.current_keyring() else {
         return missing_master_key_response(&request_id);
     };
 
@@ -349,7 +349,7 @@ async fn start_oauth_handler(
     match ProviderConnectionService::start_oauth_flow(
         &state.db,
         &state.registry,
-        keyring,
+        &keyring,
         &principal.default_workspace_id,
         &principal.user.id,
         &provider_id,
@@ -385,14 +385,14 @@ async fn refresh_oauth_handler(
         return auth_error_response(err, &request_id);
     }
 
-    let Some(ref keyring) = state.keyring else {
+    let Some(keyring) = state.current_keyring() else {
         return missing_master_key_response(&request_id);
     };
 
     match ProviderConnectionService::refresh_oauth_connection(
         &state.db,
         &state.registry,
-        keyring,
+        &keyring,
         &principal.default_workspace_id,
         &provider_id,
         Some(&principal.user.id),
@@ -437,7 +437,7 @@ async fn oauth_callback_handler(
         return (StatusCode::BAD_REQUEST, Json(err.to_envelope(&request_id))).into_response();
     }
 
-    let Some(ref keyring) = state.keyring else {
+    let Some(keyring) = state.current_keyring() else {
         return missing_master_key_response(&request_id);
     };
 
@@ -447,7 +447,7 @@ async fn oauth_callback_handler(
     match ProviderConnectionService::handle_oauth_callback(
         &state.db,
         &state.registry,
-        keyring,
+        &keyring,
         &provider_id,
         raw_state,
         code,

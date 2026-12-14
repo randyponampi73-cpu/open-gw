@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                UPDATE routing_policies\n                SET is_active = 0, updated_at = ?3\n                WHERE workspace_id = ?1 AND project_id = ?2 AND name != ?4\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "5a4c33f86fb74985b03126a89ae1c2a3fa4b94099d579811e3191ff08c171117"
+}

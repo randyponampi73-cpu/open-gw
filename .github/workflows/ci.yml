@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: Format, Clippy, Tests, Deny, Audit & SQLx Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install verification tools
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-audit,sqlx-cli
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check workspace (offline SQLx)
+        run: cargo check --workspace
+
+      - name: Run Clippy (-D warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace test suite
+        run: cargo test --workspace
+
+      - name: Verify open-mock-providers is test-only
+        run: |
+          if cargo tree -p open-server --edges normal | grep -q open-mock-providers; then
+            echo "ERROR: open-mock-providers must never be in production dependencies"
+            exit 1
+          fi
+
+      - name: Run cargo deny
+        run: cargo deny check
+
+      - name: Run cargo audit
+        run: cargo audit
+
+      - name: Verify SQLx offline metadata
+        run: |
+          rm -f /tmp/open-ci.db
+          sqlx database create --database-url sqlite:///tmp/open-ci.db
+          sqlx migrate run --database-url sqlite:///tmp/open-ci.db
+          DATABASE_URL=sqlite:///tmp/open-ci.db cargo sqlx prepare --check --workspace
+          rm -f /tmp/open-ci.db

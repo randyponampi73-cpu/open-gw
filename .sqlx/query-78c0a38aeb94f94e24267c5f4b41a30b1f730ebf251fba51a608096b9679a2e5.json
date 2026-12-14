@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT COUNT(*) FROM conversations\n            WHERE workspace_id = ?1 AND project_id = ?2 AND id = ?3 AND deleted_at IS NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "COUNT(*)",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "78c0a38aeb94f94e24267c5f4b41a30b1f730ebf251fba51a608096b9679a2e5"
+}

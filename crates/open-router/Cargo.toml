@@ -1,0 +1,28 @@
+[package]
+name = "open-router"
+description = "Deterministic routing policies (Manual & Priority), fallback eligibility, cooldown tracking, and idempotency keys for OPEN"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+open-core.workspace = true
+open-provider.workspace = true
+open-security.workspace = true
+open-storage.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+open-config.workspace = true
+open-identity.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

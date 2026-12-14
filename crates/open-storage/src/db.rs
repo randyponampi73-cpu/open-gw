@@ -247,10 +247,175 @@ impl Database {
         Ok(())
     }
 
+    /// Creates a consistent, live-safe SQLite backup using `VACUUM INTO` (never raw file copy
+    /// while running per PRD Section 11), verifies `PRAGMA integrity_check`, and sets `0600` perms.
+    pub async fn backup_to_path(&self, dest: &Path) -> Result<BackupReport, StorageError> {
+        ensure_parent_dir_async(dest).await?;
+        if tokio::fs::try_exists(dest).await.unwrap_or(false) {
+            return Err(StorageError::Invariant(format!(
+                "backup destination '{}' already exists; choose a new path",
+                dest.display()
+            )));
+        }
+
+        let dest_str = dest.to_str().ok_or_else(|| {
+            StorageError::Invariant("backup destination path must be valid UTF-8".to_owned())
+        })?;
+
+        sqlx::query("VACUUM INTO ?1")
+            .bind(dest_str)
+            .execute(&self.pool)
+            .await?;
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = tokio::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o600)).await;
+        }
+
+        // Verify the resulting backup file in read-only mode before declaring success.
+        let verify_opts = SqliteConnectOptions::new()
+            .filename(dest)
+            .read_only(true)
+            .create_if_missing(false);
+        let verify_pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(verify_opts)
+            .await?;
+        let rows: Vec<String> = sqlx::query_scalar("PRAGMA integrity_check")
+            .fetch_all(&verify_pool)
+            .await?;
+        let schema_version: String =
+            sqlx::query_scalar("SELECT value FROM schema_meta WHERE key = 'schema_version'")
+                .fetch_optional(&verify_pool)
+                .await?
+                .unwrap_or_else(|| "unknown".to_owned());
+        verify_pool.close().await;
+
+        let ok = rows.len() == 1 && rows[0].eq_ignore_ascii_case("ok");
+        if !ok {
+            let _ = tokio::fs::remove_file(dest).await;
+            return Err(StorageError::Invariant(format!(
+                "backup integrity_check failed: {}",
+                rows.join("; ")
+            )));
+        }
+
+        let size_bytes = tokio::fs::metadata(dest)
+            .await
+            .map(|m| m.len())
+            .unwrap_or(0);
+
+        Ok(BackupReport {
+            path: dest.to_path_buf(),
+            size_bytes,
+            schema_version,
+            integrity_ok: true,
+            created_at: now_rfc3339()?,
+        })
+    }
+
+    /// Validates a backup SQLite file (`PRAGMA integrity_check` + `schema_meta`) and restores it
+    /// safely to `target_db_path`, clearing stale WAL/SHM sidecar files.
+    pub async fn restore_from_backup(
+        backup_path: &Path,
+        target_db_path: &Path,
+    ) -> Result<BackupReport, StorageError> {
+        if !tokio::fs::try_exists(backup_path).await.unwrap_or(false) {
+            return Err(StorageError::Invariant(format!(
+                "backup file '{}' does not exist",
+                backup_path.display()
+            )));
+        }
+
+        // Verify backup integrity & schema_meta BEFORE touching target database.
+        let verify_opts = SqliteConnectOptions::new()
+            .filename(backup_path)
+            .read_only(true)
+            .create_if_missing(false);
+        let verify_pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(verify_opts)
+            .await?;
+        let rows: Vec<String> = sqlx::query_scalar("PRAGMA integrity_check")
+            .fetch_all(&verify_pool)
+            .await?;
+        let schema_version: String =
+            sqlx::query_scalar("SELECT value FROM schema_meta WHERE key = 'schema_version'")
+                .fetch_optional(&verify_pool)
+                .await?
+                .ok_or_else(|| {
+                    StorageError::Invariant(
+                        "backup file is missing OPEN schema_meta table/version".to_owned(),
+                    )
+                })?;
+        verify_pool.close().await;
+
+        if !(rows.len() == 1 && rows[0].eq_ignore_ascii_case("ok")) {
+            return Err(StorageError::Invariant(format!(
+                "backup integrity_check failed: {}",
+                rows.join("; ")
+            )));
+        }
+
+        ensure_parent_dir_async(target_db_path).await?;
+        let staging_path = target_db_path.with_extension("db.restore.tmp");
+        tokio::fs::copy(backup_path, &staging_path)
+            .await
+            .map_err(|source| StorageError::CreateDir {
+                path: staging_path.clone(),
+                source,
+            })?;
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ =
+                tokio::fs::set_permissions(&staging_path, std::fs::Permissions::from_mode(0o600))
+                    .await;
+        }
+
+        // Remove stale WAL/SHM sidecars if present before atomic rename.
+        let wal_path = PathBuf::from(format!("{}-wal", target_db_path.display()));
+        let shm_path = PathBuf::from(format!("{}-shm", target_db_path.display()));
+        let _ = tokio::fs::remove_file(&wal_path).await;
+        let _ = tokio::fs::remove_file(&shm_path).await;
+
+        tokio::fs::rename(&staging_path, target_db_path)
+            .await
+            .map_err(|source| StorageError::CreateDir {
+                path: target_db_path.to_path_buf(),
+                source,
+            })?;
+
+        let size_bytes = tokio::fs::metadata(target_db_path)
+            .await
+            .map(|m| m.len())
+            .unwrap_or(0);
+
+        Ok(BackupReport {
+            path: target_db_path.to_path_buf(),
+            size_bytes,
+            schema_version,
+            integrity_ok: true,
+            created_at: now_rfc3339()?,
+        })
+    }
+
     /// Gracefully closes all connections in the pool.
     pub async fn close(&self) {
         self.pool.close().await;
     }
+}
+
+/// Metadata returned after a verified SQLite backup or restore operation.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BackupReport {
+    pub path: PathBuf,
+    pub size_bytes: u64,
+    pub schema_version: String,
+    pub integrity_ok: bool,
+    pub created_at: String,
 }
 
 pub(crate) fn now_rfc3339() -> Result<String, StorageError> {
@@ -320,8 +485,8 @@ mod tests {
                 assert_eq!(health.status, HealthStatus::Ok);
                 assert_eq!(health.journal_mode, "wal");
                 assert!(health.foreign_keys);
-                assert_eq!(health.schema_version, "4");
-                assert!(health.applied_migrations >= 4);
+                assert_eq!(health.schema_version, "6");
+                assert!(health.applied_migrations >= 6);
             }
 
             let integrity = db.integrity_check().await;
@@ -329,6 +494,20 @@ mod tests {
             if let Ok(integrity) = integrity {
                 assert!(integrity.ok);
             }
+
+            // Live VACUUM INTO backup & verified restore roundtrip.
+            let backup_file = tmp.path().join("backups").join("snapshot.db");
+            let report = db.backup_to_path(&backup_file).await;
+            assert!(report.is_ok(), "backup failed: {report:?}");
+            if let Ok(r) = report {
+                assert!(r.integrity_ok);
+                assert_eq!(r.schema_version, "6");
+                assert!(r.size_bytes > 0);
+            }
+
+            let restored_path = tmp.path().join("restored").join("open.db");
+            let restore = Database::restore_from_backup(&backup_file, &restored_path).await;
+            assert!(restore.is_ok(), "restore failed: {restore:?}");
 
             db.close().await;
         }

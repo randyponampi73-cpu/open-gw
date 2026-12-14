@@ -4,13 +4,15 @@ pub mod db;
 pub mod error;
 pub mod repos;
 
-pub use db::{Database, IntegrityReport, MIGRATOR, ReadonlyDbInspection};
+pub use db::{BackupReport, Database, IntegrityReport, MIGRATOR, ReadonlyDbInspection};
 pub use error::StorageError;
 pub use repos::{
-    ApiKeyRecord, AuditLogRecord, BootstrapParams, EncryptedSecretRecord, NewApiKey, NewAuditLog,
-    NewOAuthState, NewProject, NewRequestAttempt, NewRequestLog, NewSession, NewUsageEvent,
-    NewWorkspaceUser, OAuthStateRecord, ProjectRecord, ProviderCatalogRecord,
-    ProviderConnectionRecord, ProviderModelRecord, RequestLogRecord, RotatedConnectionSecret,
-    SessionRecord, UpsertProviderCatalog, UpsertProviderConnection, UpsertProviderModel,
+    ApiKeyRecord, AuditLogRecord, BootstrapParams, ConversationRecord, EncryptedSecretRecord,
+    IdempotencyKeyRecord, NewApiKey, NewAuditLog, NewConversation, NewIdempotencyKey,
+    NewOAuthState, NewProject, NewRequestAttempt, NewRequestLog, NewSession, NewStoredMessage,
+    NewUsageEvent, NewWorkspaceUser, OAuthStateRecord, ProjectRecord, ProviderCatalogRecord,
+    ProviderConnectionRecord, ProviderCooldownRecord, ProviderModelRecord, RequestLogRecord,
+    RotatedConnectionSecret, RoutingPolicyRecord, SessionRecord, StoredMessageRecord,
+    UpsertProviderCatalog, UpsertProviderConnection, UpsertProviderModel, UpsertRoutingPolicy,
     UsageBreakdownRow, UsageSummaryRow, UserRecord, WorkspaceMemberRecord, WorkspaceRecord,
 };

@@ -36,6 +36,12 @@ pub enum Command {
     Providers(ProvidersArgs),
     /// Inspect discovered models and capability descriptors.
     Models(ModelsArgs),
+    /// Print non-mutating runtime status of storage, initialization, and security posture.
+    Status(StatusArgs),
+    /// Create live-safe SQLite backups or restore from a verified backup snapshot.
+    Backup(BackupArgs),
+    /// Inspect effective resolved configuration (with secrets redacted).
+    Config(ConfigArgs),
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -246,5 +252,65 @@ pub enum ModelsCommand {
         /// Optional provider ID filter.
         #[arg(long)]
         provider: Option<String>,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct StatusArgs {
+    /// Data directory override.
+    #[arg(long, value_name = "PATH")]
+    pub data_dir: Option<PathBuf>,
+
+    /// Output status as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct BackupArgs {
+    /// Data directory override.
+    #[arg(long, global = true, value_name = "PATH")]
+    pub data_dir: Option<PathBuf>,
+
+    #[command(subcommand)]
+    pub command: BackupCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum BackupCommand {
+    /// Create a live-safe SQLite backup using VACUUM INTO and verify integrity_check.
+    Create {
+        /// Destination file path (defaults to `<data_dir>/backups/open-backup-<ts>.db`).
+        #[arg(short = 'o', long = "output", value_name = "PATH")]
+        output: Option<PathBuf>,
+    },
+    /// Verify and restore an OPEN SQLite backup snapshot (stop running `open-gw serve` first).
+    Restore {
+        /// Path to the verified `.db` backup file.
+        backup_path: PathBuf,
+
+        /// Confirm destructive database replacement without interactive prompt.
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct ConfigArgs {
+    /// Data directory override.
+    #[arg(long, global = true, value_name = "PATH")]
+    pub data_dir: Option<PathBuf>,
+
+    #[command(subcommand)]
+    pub command: ConfigCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ConfigCommand {
+    /// Print effective layered configuration (never includes master key or API secrets).
+    Show {
+        /// Output as JSON instead of human-readable summary.
+        #[arg(long)]
+        json: bool,
     },
 }

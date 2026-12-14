@@ -11,46 +11,52 @@
 
 ## Running `open-gw`
 
-### 1. First-Time Setup (`setup`)
+### 1. One-Click Browser Setup (Fastest — Local Mode)
+
+```bash
+# Start OPEN in Local Mode (default bind: 127.0.0.1:8080)
+open-gw serve
+
+# Open http://127.0.0.1:8080/setup in your browser:
+# - Choose or generate a strong admin password (min 12 chars)
+# - Click "Initialize OPEN Gateway"
+# - Copy your starter `sk-open-...` API key and start chatting immediately
+```
+
+### 1b. CLI First-Time Setup (`setup` — Scriptable / Server Mode)
 
 ```bash
 # Interactive setup (prompts for admin password, min 12 chars — no default password exists)
-cargo run --bin open-gw -- setup
+open-gw setup
 
 # Non-interactive scripted setup (reads password from stdin; never pass secrets as CLI flags)
-printf '%s\n' 'my-strong-admin-password' | cargo run --bin open-gw -- setup --password-stdin --username admin
+printf '%s\n' 'my-strong-admin-password' | open-gw setup --password-stdin --username admin
 ```
 
 `open-gw setup` creates:
 - A `0600` master key file (`<data_dir>/master.key`, unless `OPEN_MASTER_KEY` is provided in environment).
-- The SQLite database (`WAL`, `foreign_keys = ON`) with all embedded migrations applied.
+- The SQLite database (`WAL`, `foreign_keys = ON`) with all embedded migrations (`0001`–`0006`) applied.
 - The initial administrator account (Argon2id hash), default workspace, default project, encrypted master-key verification canary, and audit log entry.
 
-### 2. Diagnostics (`doctor`)
+### 2. Diagnostics, Status & Config (`doctor`, `status`, `config show`)
 
-`open-gw doctor` is **non-mutating** (it inspects SQLite in read-only mode and never creates files or runs migrations):
+`open-gw doctor` and `open-gw status` are **non-mutating** (they inspect SQLite in read-only mode and never create files or run migrations):
 
 ```bash
-cargo run --bin open-gw -- doctor
-cargo run --bin open-gw -- doctor --json
+open-gw doctor
+open-gw doctor --json
+open-gw status
+open-gw config show
 ```
-
-Checks performed:
-1. Configuration parsing and validation.
-2. Deployment security posture (flags non-loopback Server Mode without TLS termination).
-3. Data directory existence, writability, and owner-only Unix permissions (`0o077`).
-4. Read-only SQLite connectivity, applied migration count, `WAL` mode, `foreign_keys = ON`, `PRAGMA integrity_check`, and administrator account presence.
-5. TCP bind availability (`AddrInUse` reported as contextual `[WARN]` if `open-gw serve` is already running).
-6. Master key presence (`OPEN_MASTER_KEY` env by name only, or `0600` permission check on `master.key`).
 
 ### 3. Running the Server (`serve`)
 
 ```bash
-# Default Local Mode (127.0.0.1:8080, Host/Origin DNS-rebinding guards active)
-cargo run --bin open-gw -- serve
+# Default Local Mode (127.0.0.1:8080, Host/Origin DNS-rebinding guards active, embedded Dashboard on /)
+open-gw serve
 
 # Explicit Server Mode (requires initialized admin account + valid master key)
-cargo run --bin open-gw -- serve --mode server --bind 0.0.0.0:8080
+open-gw serve --mode server --bind 0.0.0.0:8080
 ```
 
 Press `Ctrl+C` (`SIGINT`) or send `SIGTERM` for graceful shutdown.
@@ -58,42 +64,39 @@ Press `Ctrl+C` (`SIGINT`) or send `SIGTERM` for graceful shutdown.
 ### 4. Managing API Keys & Master Key Rotation (`keys`)
 
 ```bash
-# Create an OPEN API key (`sk-open-<lookup_id>_<secret>`, shown ONCE)
-cargo run --bin open-gw -- keys create --project default --name "my-app" --scope gateway:chat
-
-# List API keys (metadata only; never displays secrets or hashes)
-cargo run --bin open-gw -- keys list --project default
-
-# Revoke an API key by key ID or lookup ID (prompts unless --yes is passed)
-cargo run --bin open-gw -- keys revoke <KEY_ID_OR_LOOKUP_ID> --yes
-
-# Rotate master encryption key and atomically re-encrypt all stored secrets
-cargo run --bin open-gw -- keys rotate-master --yes
+open-gw keys create --project default --name "my-app" --scope gateway:chat
+open-gw keys list --project default
+open-gw keys revoke <KEY_ID_OR_LOOKUP_ID> --yes
+open-gw keys rotate-master --yes
 ```
 
-### 5. Inspecting Providers & Models (`providers`, `models`)
+### 5. Safe SQLite Backups & Restore (`backup`)
+
+OPEN uses SQLite `VACUUM INTO` (safe while WAL is active) and verifies `PRAGMA integrity_check` before completing:
 
 ```bash
-# List built-in providers with official integration & workspace connection status
-cargo run --bin open-gw -- providers list
+open-gw backup create --output /path/to/open-backup.db
+open-gw backup restore /path/to/open-backup.db --yes
+```
 
-# Test an active provider connection in the default workspace
-cargo run --bin open-gw -- providers test <PROVIDER_ID>
+### 6. Inspecting Providers & Models (`providers`, `models`)
 
-# List discovered models and capabilities for the default workspace
-cargo run --bin open-gw -- models list
-cargo run --bin open-gw -- models list --provider <PROVIDER_ID>
+```bash
+open-gw providers list
+open-gw providers test <PROVIDER_ID>
+open-gw models list
 ```
 
 > Built-in real provider adapters start as `unverified` / `disabled` until formally verified against official provider documentation. Deterministic mock providers live strictly in `tests/mock-providers` and are never linked into the production `open-gw` binary.
 
-### 6. Gateway Endpoints (`/v1/*`)
+### 7. Gateway Endpoints (`/v1/*`)
 
 All `/v1/*` endpoints require an OPEN API key (`Authorization: Bearer sk-open-...`) and strictly reject dashboard session cookies:
 
-- `GET /v1/models` (scope `models:read`) — lists enabled, available models from connected verified providers in the API key's workspace (plus `open-auto` when at least one model is available).
-- `POST /v1/chat/completions` (scope `gateway:chat`) — OpenAI-compatible non-streaming and SSE (`"stream": true`) completions with capability validation, normalized JSON `ErrorEnvelope`, and mid-stream `event: error` termination without `[DONE]`.
-- `GET /v1/usage`, `GET /v1/usage/providers`, `GET /v1/usage/models`, `GET /v1/usage/requests` (scope `usage:read`) — project-scoped usage summary, breakdowns, and metadata-only request logs (prompts and response bodies are never logged by default; `UNKNOWN` token counts are returned as `null`, never `0`).
+- `GET /v1/models` (scope `models:read`) — enabled, available models from connected verified providers plus `open-auto`.
+- `POST /v1/chat/completions` (scope `gateway:chat`) — OpenAI-compatible non-streaming & SSE streaming, Manual/Priority routing with safe fallback & cooldown, optional `Idempotency-Key`, and stateless or stateful (`open.conversation_id` / `open.create_conversation`) execution.
+- `GET/POST /v1/conversations`, `GET/DELETE /v1/conversations/{id}`, `GET /v1/conversations/{id}/messages` (scope `conversations:rw`) — project-isolated canonical conversation history resumable across providers.
+- `GET /v1/usage`, `/v1/usage/providers`, `/v1/usage/models`, `/v1/usage/requests` (scope `usage:read`) — project-scoped usage and metadata-only logs (`UNKNOWN` is returned as `null`, never `0`).
 
 ## Configuration
 

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            UPDATE conversations\n            SET deleted_at = ?4, updated_at = ?4\n            WHERE workspace_id = ?1 AND project_id = ?2 AND id = ?3 AND deleted_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "fcbdc68f8d58eeb39e97e3bb3a9b11782d5a774cd17bd55c7c7f06aac5006f2c"
+}

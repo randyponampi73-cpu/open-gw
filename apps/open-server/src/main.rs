@@ -15,8 +15,8 @@ use open_security::{
     KeyRing, MasterKey, MasterKeySource, generate_master_key_file, write_key_ring_file,
 };
 use open_server::cli::{
-    Cli, Command, KeysArgs, KeysCommand, ModelsArgs, ModelsCommand, ProvidersArgs,
-    ProvidersCommand, SetupArgs,
+    BackupArgs, BackupCommand, Cli, Command, ConfigArgs, ConfigCommand, KeysArgs, KeysCommand,
+    ModelsArgs, ModelsCommand, ProvidersArgs, ProvidersCommand, SetupArgs, StatusArgs,
 };
 use open_server::doctor::run_doctor;
 use open_server::http::{AppState, os_shutdown_signal, serve_with_shutdown};
@@ -56,6 +56,9 @@ async fn main() -> ExitCode {
         Command::Keys(args) => run_keys(cli.config.as_deref(), args).await,
         Command::Providers(args) => run_providers(cli.config.as_deref(), args).await,
         Command::Models(args) => run_models(cli.config.as_deref(), args).await,
+        Command::Status(args) => run_status(cli.config.as_deref(), args).await,
+        Command::Backup(args) => run_backup(cli.config.as_deref(), args).await,
+        Command::Config(args) => run_config(cli.config.as_deref(), args),
     }
 }
 
@@ -289,6 +292,21 @@ async fn run_serve(config_path: Option<&Path>, overrides: ConfigOverrides) -> Ex
             return ExitCode::FAILURE;
         }
     };
+
+    let local_addr = listener.local_addr().unwrap_or(config.server.bind);
+    let admins = db.count_admins().await.unwrap_or(0);
+    if admins == 0 && config.mode == AppMode::Local {
+        info!(
+            dashboard_url = %format!("http://{local_addr}/setup"),
+            "OPEN is ready — open the URL above in your browser for One-Click Setup"
+        );
+    } else {
+        info!(
+            dashboard_url = %format!("http://{local_addr}/"),
+            api_base_url = %format!("http://{local_addr}/v1"),
+            "OPEN dashboard and OpenAI-compatible gateway ready"
+        );
+    }
 
     let state = AppState::with_provider_engine(db, &config, registry, loaded_keyring);
     let shutdown_timeout = Duration::from_secs(config.server.shutdown_timeout_secs);
@@ -729,6 +747,226 @@ async fn run_models(config_path: Option<&Path>, args: ModelsArgs) -> ExitCode {
             };
             db.close().await;
             code
+        }
+    }
+}
+
+async fn run_status(config_path: Option<&Path>, args: StatusArgs) -> ExitCode {
+    let overrides = ConfigOverrides {
+        data_dir: args.data_dir,
+        ..ConfigOverrides::default()
+    };
+    let loaded = match ConfigLoader::load(config_path, &SystemEnv, overrides) {
+        Ok(loaded) => loaded,
+        Err(err) => {
+            eprintln!("error: configuration failed: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let config = loaded.config;
+    let db_path = config.storage.resolved_database_path();
+    let inspection = match Database::inspect_readonly(&config.storage).await {
+        Ok(rep) => rep,
+        Err(err) => {
+            eprintln!("error: failed to inspect storage: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let key_file = config
+        .security
+        .resolved_master_key_file(&config.storage.data_dir);
+    let master_key_configured = SystemEnv.get("OPEN_MASTER_KEY").is_some() || key_file.exists();
+
+    let summary = serde_json::json!({
+        "service": BINARY_NAME,
+        "version": VERSION,
+        "mode": config.mode.to_string(),
+        "bind": config.server.bind.to_string(),
+        "database_path": db_path.display().to_string(),
+        "database_exists": inspection.exists,
+        "schema_version": inspection.health.as_ref().map(|h| h.schema_version.clone()),
+        "applied_migrations": inspection.health.as_ref().map(|h| h.applied_migrations),
+        "integrity_ok": inspection.integrity.as_ref().map(|i| i.ok),
+        "admin_count": inspection.admin_count,
+        "initialized": inspection.admin_count > 0,
+        "master_key_configured": master_key_configured,
+    });
+
+    if args.json {
+        if let Ok(json) = serde_json::to_string_pretty(&summary) {
+            println!("{json}");
+        }
+    } else {
+        println!("OPEN ({BINARY_NAME}) v{VERSION}");
+        println!("  Mode:          {}", config.mode);
+        println!("  Bind:          {}", config.server.bind);
+        println!("  Database:      {}", db_path.display());
+        println!(
+            "  Initialized:   {}",
+            if inspection.admin_count > 0 {
+                "yes"
+            } else {
+                "no (run `open-gw serve` and visit /setup, or run `open-gw setup`)"
+            }
+        );
+        if let Some(ref h) = inspection.health {
+            println!(
+                "  Storage:       {:?} (WAL={}, foreign_keys={}, schema v{}, {} migrations)",
+                h.status, h.journal_mode, h.foreign_keys, h.schema_version, h.applied_migrations
+            );
+        }
+        println!(
+            "  Master key:    {}",
+            if master_key_configured {
+                "configured"
+            } else {
+                "missing"
+            }
+        );
+    }
+
+    ExitCode::SUCCESS
+}
+
+async fn run_backup(config_path: Option<&Path>, args: BackupArgs) -> ExitCode {
+    let overrides = ConfigOverrides {
+        data_dir: args.data_dir,
+        ..ConfigOverrides::default()
+    };
+    let loaded = match ConfigLoader::load(config_path, &SystemEnv, overrides) {
+        Ok(loaded) => loaded,
+        Err(err) => {
+            eprintln!("error: configuration failed: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let config = loaded.config;
+
+    match args.command {
+        BackupCommand::Create { output } => {
+            let db = match Database::connect_and_migrate(&config.storage).await {
+                Ok(db) => db,
+                Err(err) => {
+                    eprintln!("error: failed to open storage for backup: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+
+            let dest = output.unwrap_or_else(|| {
+                let ts = time::OffsetDateTime::now_utc().unix_timestamp();
+                config
+                    .storage
+                    .data_dir
+                    .join("backups")
+                    .join(format!("open-backup-{ts}.db"))
+            });
+
+            let code = match db.backup_to_path(&dest).await {
+                Ok(report) => {
+                    println!("Verified SQLite backup created:");
+                    println!("  Path:           {}", report.path.display());
+                    println!("  Size:           {} bytes", report.size_bytes);
+                    println!("  Schema version: {}", report.schema_version);
+                    println!("  Integrity:      ok");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: backup failed: {err}");
+                    ExitCode::FAILURE
+                }
+            };
+            db.close().await;
+            code
+        }
+        BackupCommand::Restore { backup_path, yes } => {
+            let target_db = config.storage.resolved_database_path();
+            if !yes
+                && !confirm_destructive(&format!(
+                    "Replace database '{}' with backup '{}'?",
+                    target_db.display(),
+                    backup_path.display()
+                ))
+            {
+                println!("Restore cancelled.");
+                return ExitCode::FAILURE;
+            }
+
+            match Database::restore_from_backup(&backup_path, &target_db).await {
+                Ok(report) => {
+                    println!("Database restored and verified:");
+                    println!("  Target:         {}", report.path.display());
+                    println!("  Size:           {} bytes", report.size_bytes);
+                    println!("  Schema version: {}", report.schema_version);
+                    println!("  Integrity:      ok");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: restore failed: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+    }
+}
+
+fn run_config(config_path: Option<&Path>, args: ConfigArgs) -> ExitCode {
+    let overrides = ConfigOverrides {
+        data_dir: args.data_dir,
+        ..ConfigOverrides::default()
+    };
+    let loaded = match ConfigLoader::load(config_path, &SystemEnv, overrides) {
+        Ok(loaded) => loaded,
+        Err(err) => {
+            eprintln!("error: configuration failed: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let config = loaded.config;
+    let env_master_set = SystemEnv.get("OPEN_MASTER_KEY").is_some();
+
+    match args.command {
+        ConfigCommand::Show { json } => {
+            let redacted = serde_json::json!({
+                "mode": config.mode.to_string(),
+                "config_file": loaded.config_file.map(|p| p.display().to_string()),
+                "server": {
+                    "bind": config.server.bind.to_string(),
+                    "shutdown_timeout_secs": config.server.shutdown_timeout_secs,
+                },
+                "storage": {
+                    "data_dir": config.storage.data_dir.display().to_string(),
+                    "database_path": config.storage.resolved_database_path().display().to_string(),
+                    "max_connections": config.storage.max_connections,
+                    "busy_timeout_ms": config.storage.busy_timeout_ms,
+                },
+                "security": {
+                    "master_key_env_present": env_master_set,
+                    "master_key_file": config.security.resolved_master_key_file(&config.storage.data_dir).display().to_string(),
+                    "session_ttl_hours": config.security.session_ttl_hours,
+                    "cookie_secure": config.security.effective_cookie_secure(config.mode),
+                    "max_body_bytes": config.security.max_body_bytes,
+                    "request_timeout_secs": config.security.request_timeout_secs,
+                    "rate_limit_rpm": config.security.rate_limit_rpm,
+                    "allowed_origins": config.security.allowed_origins,
+                },
+                "logging": {
+                    "level": config.logging.level,
+                    "format": config.logging.format,
+                }
+            });
+
+            if json {
+                if let Ok(out) = serde_json::to_string_pretty(&redacted) {
+                    println!("{out}");
+                }
+            } else {
+                println!("Effective OPEN configuration (secrets redacted):");
+                if let Ok(out) = serde_json::to_string_pretty(&redacted) {
+                    println!("{out}");
+                }
+            }
+            ExitCode::SUCCESS
         }
     }
 }

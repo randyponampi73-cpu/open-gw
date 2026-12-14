@@ -1,5 +1,6 @@
 use std::future::Future;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use axum::extract::{DefaultBodyLimit, Extension, Request, State};
@@ -25,7 +26,9 @@ use tower_http::trace::TraceLayer;
 use tracing::{error, info, warn};
 
 use crate::admin_api::build_api_routes;
+use crate::dashboard::build_dashboard_routes;
 use crate::gateway_api::build_gateway_routes;
+use crate::ops_api::build_ops_routes;
 use crate::provider_api::build_provider_routes;
 use crate::security_mw::{
     SecurityPolicy, SlidingWindowLimiter, method_not_allowed_handler, security_guard_middleware,
@@ -39,11 +42,13 @@ pub const REQUEST_ID_HEADER: &str = "x-request-id";
 pub struct AppState {
     pub db: Database,
     pub mode: AppMode,
+    pub data_dir: PathBuf,
+    pub master_key_file: PathBuf,
     pub security: SecurityPolicy,
     pub max_body_bytes: usize,
     pub request_timeout: Duration,
     pub registry: Arc<ProviderRegistry>,
-    pub keyring: Option<Arc<KeyRing>>,
+    pub keyring: Arc<RwLock<Option<Arc<KeyRing>>>>,
 }
 
 impl AppState {
@@ -71,14 +76,30 @@ impl AppState {
             session_ttl_hours: config.security.session_ttl_hours,
             rate_limiter: SlidingWindowLimiter::new(config.security.rate_limit_rpm),
         };
+        let master_key_file = config
+            .security
+            .resolved_master_key_file(&config.storage.data_dir);
         Self {
             db,
             mode: config.mode,
+            data_dir: config.storage.data_dir.clone(),
+            master_key_file,
             security,
             max_body_bytes: config.security.max_body_bytes,
             request_timeout: Duration::from_secs(config.security.request_timeout_secs),
             registry,
-            keyring,
+            keyring: Arc::new(RwLock::new(keyring)),
+        }
+    }
+
+    #[must_use]
+    pub fn current_keyring(&self) -> Option<Arc<KeyRing>> {
+        self.keyring.read().ok().and_then(|g| g.clone())
+    }
+
+    pub fn set_keyring(&self, ring: Arc<KeyRing>) {
+        if let Ok(mut g) = self.keyring.write() {
+            *g = Some(ring);
         }
     }
 
@@ -92,9 +113,9 @@ impl AppState {
     }
 }
 
-/// Builds the Axum HTTP router with `/health`, `/ready`, `/admin/api/*`, `/oauth/*`, `/v1/auth/whoami`,
-/// request-id propagation, Host/Origin/rate-limit/security-header guards, sensitive header redaction,
-/// body size limits, timeouts, and standardized JSON error envelopes (including 404 & 405).
+/// Builds the Axum HTTP router with `/`, `/assets/*`, `/health`, `/ready`, `/admin/api/*`,
+/// `/oauth/*`, `/v1/*`, request-id propagation, Host/Origin/rate-limit/security-header guards,
+/// sensitive header redaction, body size limits, timeouts, and standardized JSON error envelopes.
 pub fn build_router(state: AppState) -> Router {
     let sensitive_req_headers: Arc<[HeaderName]> = Arc::new([
         header::AUTHORIZATION,
@@ -111,7 +132,9 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health_handler))
         .route("/ready", get(ready_handler))
+        .merge(build_dashboard_routes())
         .merge(build_api_routes())
+        .merge(build_ops_routes())
         .merge(build_provider_routes())
         .merge(build_gateway_routes())
         .fallback(not_found_handler)

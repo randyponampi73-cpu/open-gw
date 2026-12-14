@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO idempotency_keys (\n                workspace_id, project_id, key_hash, request_fingerprint,\n                status_code, response_body_json, expires_at, created_at\n            )\n            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)\n            ON CONFLICT(workspace_id, project_id, key_hash) DO UPDATE SET\n                request_fingerprint = excluded.request_fingerprint,\n                status_code = excluded.status_code,\n                response_body_json = excluded.response_body_json,\n                expires_at = excluded.expires_at,\n                created_at = excluded.created_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "4435acc9005091f1479aff2021ebe6e192b1f0f3e87d6045c5fff6e696e01814"
+}

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OPEN — Universal AI Gateway</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Loading splash -->
+    <div id="view-loading" class="centered-view">
+      <div class="card auth-card">
+        <div class="brand-row">
+          <div class="brand-mark">O</div>
+          <div>
+            <div class="brand-name">OPEN Gateway</div>
+            <div class="muted small">Connecting to local control plane…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- One-Click Setup Wizard (Local Mode, uninitialized only) -->
+    <div id="view-setup" class="centered-view hidden">
+      <div class="card auth-card setup-card">
+        <div class="brand-row">
+          <div class="brand-mark">O</div>
+          <div>
+            <h1 class="brand-title">Welcome to OPEN</h1>
+            <p class="muted small">One-Click Self-Hosted AI Gateway Setup</p>
+          </div>
+        </div>
+        <div class="callout callout-info">
+          <strong>Local-First Security:</strong> OPEN generates a <code>0600</code> AES-256-GCM master key locally and hashes your password with Argon2id. No default passwords, no external cloud.
+        </div>
+        <form id="form-setup" class="stack">
+          <div class="grid-2">
+            <label class="field">
+              <span>Admin Username</span>
+              <input id="setup-username" type="text" value="admin" required minlength="3" maxlength="64" autocomplete="username" />
+            </label>
+            <label class="field">
+              <span>Admin Email (optional)</span>
+              <input id="setup-email" type="email" placeholder="admin@localhost" autocomplete="email" />
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>Workspace Name</span>
+              <input id="setup-workspace" type="text" value="Default Workspace" required />
+            </label>
+            <label class="field">
+              <span>Default Project</span>
+              <input id="setup-project" type="text" value="Default Project" required />
+            </label>
+          </div>
+          <label class="field">
+            <div class="field-header">
+              <span>Admin Password (min 12 chars)</span>
+              <button type="button" id="btn-gen-pw" class="btn-link">Generate strong password</button>
+            </div>
+            <div class="input-row">
+              <input id="setup-password" type="password" required minlength="12" placeholder="Enter at least 12 characters" autocomplete="new-password" />
+              <button type="button" id="btn-toggle-pw" class="btn btn-ghost btn-sm">Show</button>
+            </div>
+          </label>
+          <label class="checkbox-row">
+            <input id="setup-create-key" type="checkbox" checked />
+            <span>Create a ready-to-use starter OPEN API key (<code>sk-open-…</code>)</span>
+          </label>
+          <div id="setup-error" class="alert alert-error hidden"></div>
+          <button type="submit" id="btn-setup-submit" class="btn btn-primary btn-lg">
+            Initialize OPEN Gateway
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Sign In View -->
+    <div id="view-login" class="centered-view hidden">
+      <div class="card auth-card">
+        <div class="brand-row">
+          <div class="brand-mark">O</div>
+          <div>
+            <h1 class="brand-title">Sign in to OPEN</h1>
+            <p class="muted small">Session cookie (HttpOnly) + CSRF protected</p>
+          </div>
+        </div>
+        <form id="form-login" class="stack">
+          <label class="field">
+            <span>Username</span>
+            <input id="login-username" type="text" value="admin" required autocomplete="username" />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="login-password" type="password" required autocomplete="current-password" />
+          </label>
+          <div id="login-error" class="alert alert-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-lg">Sign In</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Authenticated Dashboard Shell -->
+    <div id="view-dashboard" class="dashboard-layout hidden">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <div class="brand-mark">O</div>
+          <div>
+            <div class="brand-name">OPEN</div>
+            <div class="muted tiny" id="sidebar-version">v0.1.0</div>
+          </div>
+        </div>
+
+        <nav class="nav-list" aria-label="Primary">
+          <button class="nav-item active" data-tab="overview">
+            <span class="nav-dot"></span>Overview
+          </button>
+          <button class="nav-item" data-tab="providers">
+            <span class="nav-dot"></span>Providers
+          </button>
+          <button class="nav-item" data-tab="keys">
+            <span class="nav-dot"></span>API Keys
+          </button>
+          <button class="nav-item" data-tab="conversations">
+            <span class="nav-dot"></span>Conversations
+          </button>
+          <button class="nav-item" data-tab="settings">
+            <span class="nav-dot"></span>Settings
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="status-pill" id="sidebar-mode-pill">
+            <span class="pulse-dot"></span>
+            <span id="sidebar-mode-label">LOCAL MODE</span>
+          </div>
+          <div class="sidebar-actions">
+            <button id="btn-theme" class="btn btn-ghost btn-sm" title="Toggle light/dark theme">Theme</button>
+            <button id="btn-logout" class="btn btn-ghost btn-sm">Sign Out</button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div>
+            <h1 id="page-title" class="page-title">Overview</h1>
+            <p id="page-subtitle" class="muted small">Universal OpenAI-compatible AI Gateway &amp; Shared Conversation Platform</p>
+          </div>
+          <div class="topbar-right">
+            <label class="project-picker">
+              <span class="muted tiny">Project</span>
+              <select id="global-project-select"></select>
+            </label>
+            <button id="btn-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+          </div>
+        </header>
+
+        <!-- One-time API key reveal banner -->
+        <div id="banner-secret" class="banner-secret hidden">
+          <div>
+            <div class="banner-title">Save your OPEN API key now — it will never be shown again</div>
+            <code id="banner-secret-value" class="secret-code"></code>
+          </div>
+          <div class="banner-actions">
+            <button id="btn-copy-secret" class="btn btn-primary btn-sm">Copy Key</button>
+            <button id="btn-dismiss-secret" class="btn btn-ghost btn-sm">Dismiss</button>
+          </div>
+        </div>
+
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- TAB: OVERVIEW -->
+        <section id="tab-overview" class="tab-panel">
+          <div class="kpi-grid" id="overview-kpis"></div>
+
+          <div class="grid-main-side">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Recent Gateway Requests</h2>
+                  <p class="muted tiny">Metadata &amp; latency only — prompts and responses are never logged</p>
+                </div>
+                <span class="badge badge-neutral" id="overview-req-count">0 requests</span>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Model</th>
+                      <th>Provider</th>
+                      <th>Mode</th>
+                      <th>Status</th>
+                      <th>Latency</th>
+                      <th>Time</th>
+                    </tr>
+                  </thead>
+                  <tbody id="overview-requests-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="card">
+                <div class="card-header">
+                  <h2>Quick Connect Endpoint</h2>
+                  <span class="badge badge-ok">OpenAI-Compatible</span>
+                </div>
+                <div class="code-box">
+                  <div class="muted tiny">Base URL</div>
+                  <div class="copy-line">
+                    <code id="endpoint-base-url">http://127.0.0.1:8080/v1</code>
+                    <button id="btn-copy-base" class="btn btn-ghost btn-xs">Copy</button>
+                  </div>
+                </div>
+                <pre class="snippet" id="quick-curl-snippet"></pre>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>Provider Health &amp; Cooldowns</h2>
+                </div>
+                <div id="overview-cooldowns" class="stack-sm"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: PROVIDERS -->
+        <section id="tab-providers" class="tab-panel hidden">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Authorized Provider Catalog</h2>
+                <p class="muted tiny">Only formally verified providers can be connected. Credentials are encrypted at rest with AES-256-GCM and never returned to the browser.</p>
+              </div>
+            </div>
+            <div id="providers-grid" class="provider-grid"></div>
+          </div>
+
+          <div id="provider-wizard-card" class="card hidden">
+            <div class="card-header">
+              <div>
+                <h2 id="wizard-title">Connect Provider</h2>
+                <p id="wizard-subtitle" class="muted tiny"></p>
+              </div>
+              <button id="btn-wizard-close" class="btn btn-ghost btn-sm">Close</button>
+            </div>
+            <form id="form-provider-connect" class="stack">
+              <input id="wizard-provider-id" type="hidden" />
+              <div class="grid-2">
+                <label class="field">
+                  <span>Display Name</span>
+                  <input id="wizard-display-name" type="text" placeholder="My Provider Connection" />
+                </label>
+                <label class="field">
+                  <span>API Key (BYO Key — encrypted at rest, never shown again)</span>
+                  <input id="wizard-api-key" type="password" required placeholder="Paste your official provider API key" autocomplete="off" />
+                </label>
+              </div>
+              <div class="row-end">
+                <button type="submit" class="btn btn-primary">Verify &amp; Save Connection</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Discovered Models &amp; Capabilities</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Model ID</th>
+                    <th>Provider</th>
+                    <th>Context</th>
+                    <th>Capabilities</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="models-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: API KEYS -->
+        <section id="tab-keys" class="tab-panel hidden">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Create OPEN API Key</h2>
+                <p class="muted tiny">Keys use format <code>sk-open-&lt;lookup_id&gt;_&lt;secret&gt;</code>, hashed with SHA-256 and strictly scoped to the selected project.</p>
+              </div>
+            </div>
+            <form id="form-create-key" class="stack">
+              <div class="grid-3">
+                <label class="field">
+                  <span>Key Name</span>
+                  <input id="key-name" type="text" placeholder="e.g. cursor-ide, production-bot" required />
+                </label>
+                <label class="field">
+                  <span>Expiry (days, optional)</span>
+                  <input id="key-expiry" type="number" min="1" max="3650" placeholder="Never expires" />
+                </label>
+                <div class="field">
+                  <span>Scopes</span>
+                  <div class="scope-checks">
+                    <label><input type="checkbox" class="key-scope" value="gateway:chat" checked /> chat</label>
+                    <label><input type="checkbox" class="key-scope" value="models:read" checked /> models</label>
+                    <label><input type="checkbox" class="key-scope" value="conversations:rw" checked /> conv</label>
+                    <label><input type="checkbox" class="key-scope" value="usage:read" checked /> usage</label>
+                  </div>
+                </div>
+              </div>
+              <div class="row-end">
+                <button type="submit" class="btn btn-primary">Generate API Key</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Project API Keys</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Lookup ID</th>
+                    <th>Scopes</th>
+                    <th>Last Used</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="keys-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: CONVERSATIONS -->
+        <section id="tab-conversations" class="tab-panel hidden">
+          <div class="conv-layout">
+            <div class="card conv-list-card">
+              <div class="card-header">
+                <h2>Shared Conversations</h2>
+                <span class="badge badge-neutral" id="conv-count">0</span>
+              </div>
+              <div id="conv-list" class="conv-list"></div>
+            </div>
+
+            <div class="card conv-detail-card">
+              <div class="card-header">
+                <div>
+                  <h2 id="conv-detail-title">Select a conversation</h2>
+                  <p id="conv-detail-meta" class="muted tiny">Canonical history owned by OPEN — resumable across different providers</p>
+                </div>
+                <button id="btn-conv-delete" class="btn btn-danger btn-sm hidden">Delete</button>
+              </div>
+              <div id="conv-messages" class="message-thread">
+                <div class="empty-state">Choose a conversation on the left to inspect its cross-provider message history.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: SETTINGS -->
+        <section id="tab-settings" class="tab-panel hidden">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Routing Policy</h2>
+                  <p class="muted tiny">Configure Manual or Priority routing for <code>open-auto</code> in the active project</p>
+                </div>
+              </div>
+              <form id="form-routing-policy" class="stack">
+                <div class="grid-2">
+                  <label class="field">
+                    <span>Routing Mode</span>
+                    <select id="routing-mode">
+                      <option value="priority">Priority (with safe fallback &amp; cooldown)</option>
+                      <option value="manual">Manual (explicit model only)</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Policy Name</span>
+                    <input id="routing-name" type="text" value="default" required />
+                  </label>
+                </div>
+                <div class="grid-2">
+                  <label class="field">
+                    <span>Max Retries (0–5)</span>
+                    <input id="routing-retries" type="number" min="0" max="5" value="1" />
+                  </label>
+                  <label class="field">
+                    <span>Cooldown Seconds (0–3600)</span>
+                    <input id="routing-cooldown" type="number" min="0" max="3600" value="30" />
+                  </label>
+                </div>
+                <label class="field">
+                  <span>Priority Targets (one <code>provider_id/model_id</code> per line)</span>
+                  <textarea id="routing-targets" rows="3" placeholder="provider_a/model-1&#10;provider_b/model-2"></textarea>
+                </label>
+                <div class="row-end">
+                  <button type="submit" class="btn btn-primary">Save Routing Policy</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="stack">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>Safe SQLite Backup</h2>
+                    <p class="muted tiny">Creates a live-safe snapshot via SQLite <code>VACUUM INTO</code> and runs <code>PRAGMA integrity_check</code></p>
+                  </div>
+                </div>
+                <div class="stack-sm">
+                  <button id="btn-create-backup" class="btn btn-primary">Create Verified Backup Now</button>
+                  <div id="backup-result" class="callout callout-ok hidden"></div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>Security Posture</h2>
+                </div>
+                <dl id="settings-posture" class="kv-grid"></dl>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Recent Security Audit Logs</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Action</th>
+                    <th>Resource</th>
+                    <th>Outcome</th>
+                    <th>Request ID</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-logs-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

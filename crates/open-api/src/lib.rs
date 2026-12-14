@@ -240,6 +240,12 @@ pub struct OpenResponseMeta {
     pub model_id: String,
     pub usage_status: UsageStatus,
     pub request_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub routing_explanation: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fallback_used: Option<bool>,
 }
 
 /// OpenAI-compatible SSE `chat.completion.chunk` event payload.
@@ -316,6 +322,9 @@ pub fn from_canonical_response(
             model_id: resp.model_id.clone(),
             usage_status: resp.usage.status,
             request_id: request_id.as_str().to_owned(),
+            conversation_id: None,
+            routing_explanation: None,
+            fallback_used: None,
         },
     }
 }
@@ -356,6 +365,9 @@ pub fn from_canonical_chunk(
             model_id: model_id.to_owned(),
             usage_status,
             request_id: request_id.as_str().to_owned(),
+            conversation_id: None,
+            routing_explanation: None,
+            fallback_used: None,
         },
     }
 }

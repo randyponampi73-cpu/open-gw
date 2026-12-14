@@ -1,44 +1,58 @@
 # OPEN (`open-gw`)
 
-**Self-hosted Universal AI Gateway, Multi-Provider Router & Shared Conversation Platform**
+**Self-hosted AI gateway:** one OpenAI-compatible API key in front of multiple authorized AI providers, with shared conversation history, priority routing with fallback, and a built-in dashboard. Single Rust binary, SQLite, Apache-2.0.
 
-> ONE GATEWAY. ONE API KEY. MULTIPLE AUTHORIZED AI PROVIDERS. SHARED CONVERSATION HISTORY. INTELLIGENT ROUTING. SELF-HOSTED CONTROL.
+![OPEN dashboard](docs/assets/dashboard.png)
 
-- **Language:** Rust (2024 edition, MSRV 1.94)
-- **HTTP / Runtime:** Axum + Tokio + Tower
-- **Storage:** SQLite via SQLx (WAL mode, `foreign_keys = ON`, embedded migrations, `.sqlx/` offline cache)
-- **Security:** AES-256-GCM AEAD master key encryption + rotation, Argon2id passwords, hashed `HttpOnly` sessions + CSRF, `sk-open-<lookup_id>_<secret>` SHA-256 constant-time API keys, Local Mode `Host`/`Origin` guards, rate limiting, body limits, SSRF URL guard, OAuth 2.0 + PKCE (S256), audit logs
-- **CLI Binary:** `open-gw` (named `open-gw` to avoid colliding with OS `open` commands)
-- **License:** Apache-2.0
-
-## Current Status — Milestone 4 (Gateway)
-
-Completed milestones:
-- **M1 — Foundation:** Cargo workspace, layered config, SQLite WAL + embedded migrations, `/health`, `/ready`, `open-gw doctor`, graceful shutdown.
-- **M2 — Identity & Security:** `open-security`, `open-identity`, `open-auth`, `open-gw setup`, Argon2id admin, `HttpOnly` sessions + CSRF, `sk-open-...` API keys, RBAC & tenant isolation, AES-256-GCM master key encryption + rotation, Local Mode Host/Origin guards, rate/body/timeout limits, `audit_logs`.
-- **M3 — Provider Engine:** `open-provider` (`ProviderManifest`, honest built-in catalog, `ProviderAdapter`, canonical message schema, capability matching, SSRF guard), `open-oauth` (PKCE S256 + atomic single-use `oauth_states` + encrypted BYO keys), test-only `tests/mock-providers`, `/admin/api/providers/*`, `/oauth/{provider_id}/callback`, `open-gw providers|models`.
-- **M4 — Gateway:**
-  - `open-api`: OpenAI-compatible DTOs, validation, multimodal canonical mapping, `open-auto` alias, and SSE chunk conversion (`UNKNOWN` token counts never reported as `0`).
-  - `open-usage`: Atomic request logging (`requests`), provider attempt tracking (`request_attempts`), and project-scoped usage aggregation (`usage_events`) without logging prompts/responses.
-  - Gateway endpoints (strictly OPEN API key authenticated, never session cookies): `GET /v1/models`, `POST /v1/chat/completions` (non-streaming & SSE streaming with pre-first-byte error mapping and mid-stream `event: error` without `[DONE]`), `GET /v1/usage`, `GET /v1/usage/providers`, `GET /v1/usage/models`, `GET /v1/usage/requests`.
-
-> Note: Conversation Engine (M5), Routing Policies & Fallback/Cooldown/Idempotency (M6), and Leptos Dashboard (M7) are scheduled next per PRD v2.0.
-
-## Quick Start
+## Quick start (one click)
 
 ```bash
-# 1. Run initial setup
-cargo run --bin open-gw -- setup
-
-# 2. Run non-mutating diagnostics
-cargo run --bin open-gw -- doctor
-
-# 3. Inspect built-in provider catalog & discovered models
-cargo run --bin open-gw -- providers list
-cargo run --bin open-gw -- models list
-
-# 4. Start OPEN in Local Mode (default bind: 127.0.0.1:8080)
-cargo run --bin open-gw -- serve
+curl -fsSL https://raw.githubusercontent.com/randyponampi73-cpu/open-gw/main/scripts/install.sh | bash
+open-gw serve
 ```
 
-See [docs/setup.md](docs/setup.md) and [docs/architecture.md](docs/architecture.md) for full details.
+Then open **http://127.0.0.1:8080/setup** and click **Initialize OPEN Gateway**. OPEN creates the master key, the admin account and a starter API key (shown once). No config files needed.
+
+From source: `cargo install --path apps/open-server --locked` (Rust ≥ 1.94).
+
+## Use it
+
+```bash
+curl http://127.0.0.1:8080/v1/chat/completions \
+  -H "Authorization: Bearer sk-open-..." -H "Content-Type: application/json" \
+  -d '{"model":"open-auto","messages":[{"role":"user","content":"Hello"}]}'
+```
+
+## Features
+
+- **OpenAI-compatible API:** `/v1/chat/completions` (JSON + SSE), `/v1/models`, `/v1/usage*`
+- **Conversations:** stateless by default; stateful with `open.conversation_id`, portable across providers, context-window trimming
+- **Routing:** manual or priority policy per project, fallback only for safe errors, cooldowns, backoff, `Idempotency-Key`
+- **Dashboard:** setup wizard, providers, API keys, conversations, usage, audit log, backup
+- **Security:** AES-256-GCM encrypted credentials, Argon2id, HttpOnly sessions + CSRF, hashed API keys, project isolation, rate limits, SSRF guard, audit log; prompts and responses are not logged
+
+## CLI
+
+| Command | Purpose |
+|---|---|
+| `open-gw serve` | start the gateway and dashboard |
+| `open-gw setup` / `doctor` / `status` | CLI setup, diagnostics, status |
+| `open-gw providers` / `models` | provider catalog and models |
+| `open-gw keys ...` | manage API keys |
+| `open-gw backup create\|restore` | consistent SQLite backup and restore |
+| `open-gw config show` | effective config (secrets redacted) |
+
+## Status and limitations
+
+Version 0.1.0, **not production-ready**.
+
+- No real provider adapter is verified yet; adapters are listed as unverified/disabled. Only test-only mock providers have been exercised.
+- The dashboard is embedded vanilla HTML/JS (not Leptos) to keep a single binary with no Node/wasm toolchain.
+- Install script and release workflow are untested against a real GitHub release.
+- No load test or external security review yet.
+
+## Docs
+
+[Setup](docs/setup.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+
+License: Apache-2.0

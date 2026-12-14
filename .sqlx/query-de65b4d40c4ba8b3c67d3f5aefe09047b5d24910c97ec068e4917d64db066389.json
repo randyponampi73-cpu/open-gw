@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO provider_cooldowns (\n                workspace_id, provider_id, model_id, state, consecutive_failures,\n                cooldown_until, last_failure_at, last_success_at, last_error_code,\n                last_latency_ms, updated_at\n            )\n            VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6, NULL, ?7, NULL, ?6)\n            ON CONFLICT(workspace_id, provider_id, model_id) DO UPDATE SET\n                state = excluded.state,\n                consecutive_failures = provider_cooldowns.consecutive_failures + 1,\n                cooldown_until = excluded.cooldown_until,\n                last_failure_at = excluded.last_failure_at,\n                last_error_code = excluded.last_error_code,\n                updated_at = excluded.updated_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "de65b4d40c4ba8b3c67d3f5aefe09047b5d24910c97ec068e4917d64db066389"
+}

@@ -140,6 +140,21 @@ define_prefixed_id!(
     UsageEventId,
     "usg_"
 );
+define_prefixed_id!(
+    /// Strongly-typed shared conversation identifier.
+    ConversationId,
+    "conv_"
+);
+define_prefixed_id!(
+    /// Strongly-typed canonical conversation message identifier.
+    MessageId,
+    "msg_"
+);
+define_prefixed_id!(
+    /// Strongly-typed routing policy identifier.
+    RoutingPolicyId,
+    "rpol_"
+);
 
 #[cfg(test)]
 mod tests {
