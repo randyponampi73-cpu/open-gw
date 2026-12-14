@@ -1,0 +1,19 @@
+/target
+**/*.rs.bk
+*.pdb
+
+# Local environment and runtime data
+.env
+.env.local
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.key
+
+# Editor / OS artifacts
+.DS_Store
+.idea/
+.vscode/
+*.swp
